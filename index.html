@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Hotel Ravi Palace - Day Book Software</title>
+    <title>Hotel Ravi Palace - Professional Day Book v4</title>
     <style>
         :root {
             --primary: #1e272e;
@@ -197,7 +197,11 @@
         @media(max-width:900px){.sidebar{width:252px;min-width:252px}.main-content{padding:15px}.module-grid{grid-template-columns:1fr}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.page-heading{flex-direction:column}.field-grid{grid-template-columns:1fr}}
         @media(max-width:520px){.metric-grid{grid-template-columns:1fr 1fr}.metric-card .metric-value{font-size:19px}.main-content{padding:11px}.table-container{padding:12px}}
 
-    </style>
+    
+        .conditional-income-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
+        .conditional-income-fields .form-group { min-width:0; }
+        @media(max-width:640px){ .conditional-income-fields { grid-template-columns:1fr; } }
+</style>
 </head>
 <body>
 
@@ -210,6 +214,9 @@
         <button class="nav-btn" id="btn-tab-settlements">▤ &nbsp; Bank Settlements</button>
         <button class="nav-btn" id="btn-tab-reconcile">⇄ &nbsp; Reconciliation</button>
         <button class="nav-btn" id="btn-tab-reports">▥ &nbsp; Reports & Export</button>
+        <button class="nav-btn" id="btn-tab-cash">₹ &nbsp; Cash Management</button>
+        <button class="nav-btn" id="btn-tab-staff">♙ &nbsp; Staff & PINs</button>
+        <button class="nav-btn" id="btn-tab-audit">◷ &nbsp; Audit Trail</button>
         <button class="nav-btn" id="btn-tab-settings">⚙ &nbsp; Master Settings</button>
         <div style="margin-top: auto; padding: 20px; font-size: 0.8em; color: #718093; text-align: center;">
             Data saves locally in browser.
@@ -225,6 +232,7 @@
                     <label>📅 Select Date:</label>
                     <input type="date" id="work-date">
                 </div>
+                <div><label>👤 Logged-in Staff</label><div id="active-staff-label" style="font-weight:700;padding:9px 0">Not logged in</div></div>
                 <div>
                     <label>💰 Opening Cash Balance:</label>
                     <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -261,8 +269,29 @@
             <div class="entry-forms">
                 <div class="form-box" style="border-top: 3px solid var(--secondary);">
                     <h3 style="margin-top:0; color: var(--secondary);">➕ Add Income / Receipt</h3>
-                    <div class="form-group"><label>Particulars</label><input type="text" id="inc-desc" placeholder="Details (e.g. Room 101)"></div>
                     <div class="form-group"><label>Income Group</label><select id="inc-category"></select></div>
+                    <div id="inc-room-fields" class="conditional-income-fields" style="display:none;">
+                        <div class="form-group"><label>1. Guest Name</label><input type="text" id="inc-guest-name" placeholder="Enter guest name"></div>
+                        <div class="form-group"><label>2. Room No.</label><select id="inc-room-no">
+                            <option value="">Select Room</option>
+                            <option>001</option><option>002</option><option>003</option>
+                            <option>101</option><option>102</option><option>103</option><option>104</option><option>105</option><option>106</option>
+                            <option>201</option><option>202</option><option>203</option><option>204</option><option>205</option><option>206</option>
+                            <option>301</option><option>302</option><option>303</option><option>304</option>
+                        </select></div>
+                        <div class="form-group"><label>3. Receipt Type</label><select id="inc-receipt-type">
+                            <option value="">Select Receipt Type</option><option>Advance Receipt</option><option>Settle Receipt</option>
+                        </select></div>
+                    </div>
+                    <div id="inc-fnb-fields" class="conditional-income-fields" style="display:none;">
+                        <div class="form-group"><label>Item Name</label><select id="inc-item-name">
+                            <option value="">Select Item</option>
+                            <option>Mineral Water 1 Ltr</option><option>Tea</option><option>Coffee</option>
+                            <option>Tea (Machine)</option><option>Coffee (Machine)</option><option>Food</option><option>Other</option>
+                        </select></div>
+                        <div class="form-group" id="inc-item-other-wrap" style="display:none;"><label>Other Item Details</label><input type="text" id="inc-item-other" placeholder="Enter item name"></div>
+                    </div>
+                    <div class="form-group" id="inc-generic-particulars"><label>Particulars</label><input type="text" id="inc-desc" placeholder="Enter particulars"></div>
                     <div class="form-group"><label>Payment Mode</label><select id="inc-mode" class="dynamic-modes"></select></div>
                     <div class="form-group"><label>Amount (₹)</label><input type="number" id="inc-amount" placeholder="0.00" min="0" step="0.01"></div>
                     <div class="upi-fields" id="upi-entry-fields">
@@ -480,6 +509,7 @@
                             <th>Group</th>
                             <th>Mode</th>
                             <th>Amount (₹)</th>
+                            <th>Staff</th>
                         </tr>
                     </thead>
                     <tbody id="report-table-body">
@@ -487,6 +517,45 @@
                     </tbody>
                 </table>
             </div>
+        </div>
+
+        <div class="table-container"><h3>Staff-wise Financial Summary</h3><table><thead><tr><th>Staff</th><th>Income (₹)</th><th>Expense (₹)</th><th>Net (₹)</th><th>Entries</th></tr></thead><tbody id="staff-report-body"><tr><td colspan="5" class="empty-state">Generate report to view staff-wise totals.</td></tr></tbody></table></div>
+
+        <div id="cash-module" class="section">
+          <div class="page-heading"><div><div class="eyebrow">CASH CONTROL</div><h2>Cash Management</h2><p>Physical cash count, cashier handover and shortage / excess control.</p></div></div>
+          <div class="module-grid">
+            <div class="module-panel"><h3>Physical Cash Denomination</h3><p>Count the cash physically present at the desk for the selected Day Book date.</p>
+              <div id="denomination-fields"></div><div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0"><b>Physical cash total</b><strong id="physical-cash-total">₹0.00</strong></div>
+              <div class="form-group"><label>Count note</label><input id="cash-count-note" type="text" placeholder="e.g. Reception closing count"></div><button class="btn-primary" onclick="window.saveCashCount()">Save Cash Count</button>
+              <p id="cash-count-result" class="upi-note"></p>
+            </div>
+            <div class="module-panel"><h3>Cash Handover</h3><p>Record cash transferred between staff members. This does not create income or expense.</p>
+              <div class="form-group"><label>From staff</label><select id="handover-from"></select></div><div class="form-group"><label>To staff</label><select id="handover-to"></select></div>
+              <div class="form-group"><label>Amount (₹)</label><input id="handover-amount" type="number" min="0.01" step="0.01"></div>
+              <div class="form-group"><label>Remarks</label><input id="handover-note" type="text" placeholder="Shift change / cash deposit"></div>
+              <button class="btn-primary" onclick="window.saveHandover()">Record Handover</button>
+            </div>
+          </div>
+          <div class="table-container"><h3>Cash Handover Register</h3><table><thead><tr><th>Date</th><th>From</th><th>To</th><th>Amount</th><th>Remarks</th><th>Recorded By</th></tr></thead><tbody id="handover-body"></tbody></table></div>
+          <div class="table-container"><h3>Physical Cash Count History</h3><table><thead><tr><th>Date</th><th>Expected Cash</th><th>Physical Cash</th><th>Difference</th><th>Counted By</th><th>Remarks</th></tr></thead><tbody id="cash-count-body"></tbody></table></div>
+        </div>
+
+        <div id="staff-module" class="section">
+          <div class="page-heading"><div><div class="eyebrow">ACCESS CONTROL</div><h2>Staff & PIN Management</h2><p>Local-device staff identification. PINs are stored as SHA-256 hashes.</p></div><button class="btn-primary" onclick="window.changeMyPin()">Change My PIN</button></div>
+          <div class="module-panel"><h3>Add Staff Member</h3><div class="field-grid">
+            <div class="form-group"><label>Staff Name</label><input id="staff-new-name" type="text" placeholder="Full name"></div>
+            <div class="form-group"><label>Staff ID</label><input id="staff-new-id" type="text" placeholder="e.g. STF002"></div>
+            <div class="form-group"><label>4–8 digit PIN</label><input id="staff-new-pin" type="password" inputmode="numeric" maxlength="8" placeholder="Set personal PIN"></div>
+            <div class="form-group"><label>Role</label><select id="staff-new-role"><option value="staff">Staff</option><option value="admin">Administrator</option></select></div>
+          </div><button class="btn-primary" onclick="window.addStaffMember()">Add Staff</button></div>
+          <div class="table-container"><h3>Staff Register</h3><table><thead><tr><th>Staff ID</th><th>Name</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody id="staff-body"></tbody></table></div>
+          <p class="upi-note">PIN identification is local to this browser/device. It is not a substitute for server-side authentication and does not synchronise staff accounts across devices.</p>
+        </div>
+
+        <div id="audit-module" class="section">
+          <div class="page-heading"><div><div class="eyebrow">CONTROL & ACCOUNTABILITY</div><h2>Audit Trail</h2><p>Append-only activity log for transactions, cash operations and day closure events.</p></div><button class="btn-secondary" onclick="window.renderAudit()">↻ Refresh</button></div>
+          <div class="toolbar"><input id="audit-search" placeholder="Search staff / action / reference" oninput="window.renderAudit()"><input type="date" id="audit-date" onchange="window.renderAudit()"></div>
+          <div class="table-container"><table><thead><tr><th>Timestamp</th><th>Staff</th><th>Action</th><th>Reference</th><th>Details</th></tr></thead><tbody id="audit-body"></tbody></table></div>
         </div>
 
         <div id="settings" class="section">
@@ -581,6 +650,10 @@
         document.getElementById('btn-add-income').addEventListener('click', function() { window.addTransaction('income'); });
         document.getElementById('btn-add-expense').addEventListener('click', function() { window.addTransaction('expense'); });
         document.getElementById('inc-mode').addEventListener('change', toggleUpiFields);
+        document.getElementById('inc-category').addEventListener('change', updateIncomeFields);
+        document.getElementById('inc-item-name').addEventListener('change', function() {
+            document.getElementById('inc-item-other-wrap').style.display = this.value === 'Other' ? 'block' : 'none';
+        });
         document.getElementById('btn-close-day').addEventListener('click', function() { window.closeTodayBook(); });
         
         // Report Action Buttons
@@ -614,6 +687,20 @@
 
 
         // ==================== 3. CORE FUNCTIONS ====================
+        function updateIncomeFields() {
+            const category = (document.getElementById('inc-category').value || '').trim().toLowerCase();
+            const isRoomRent = category === 'room rent';
+            const isFnb = category === 'food & beverage' || category === 'food and beverage';
+            document.getElementById('inc-room-fields').style.display = isRoomRent ? 'grid' : 'none';
+            document.getElementById('inc-fnb-fields').style.display = isFnb ? 'grid' : 'none';
+            document.getElementById('inc-generic-particulars').style.display = (isRoomRent || isFnb) ? 'none' : 'block';
+            if (!isFnb) {
+                document.getElementById('inc-item-name').value = '';
+                document.getElementById('inc-item-other').value = '';
+                document.getElementById('inc-item-other-wrap').style.display = 'none';
+            }
+        }
+
         function toggleUpiFields() {
             const mode = (document.getElementById('inc-mode').value || '').trim().toLowerCase();
             const isElectronic = mode.includes('upi') || mode.includes('card') || mode.includes('debit') || mode.includes('credit');
@@ -629,14 +716,14 @@
         function saveData() { localStorage.setItem('raviPalaceDB', JSON.stringify(appData)); }
 
         function getPreviousDate(dateString) {
-            let date = new Date(dateString);
-            date.setDate(date.getDate() - 1);
-            return date.toISOString().split('T')[0];
+            const [y,m,d]=dateString.split('-').map(Number);
+            const date=new Date(y,m-1,d); date.setDate(date.getDate()-1);
+            return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
         }
 
         function calculateDateClosingCash(dateString) {
             let openingBal = appData.openingBalances[dateString] || 0;
-            let daysTransactions = appData.transactions.filter(t => t.date === dateString);
+            let daysTransactions = appData.transactions.filter(t => t.date === dateString && t.status !== 'reversed');
             let cashIn = 0; let cashOut = 0;
             daysTransactions.forEach(t => {
                 if(t.mode.toLowerCase() === 'cash') {
@@ -673,6 +760,7 @@
             const modesHTML = appData.paymentModes.map(m => `<option value="${m}">${m}</option>`).join('');
             document.querySelectorAll('.dynamic-modes').forEach(select => { select.innerHTML = modesHTML; });
             toggleUpiFields();
+            updateIncomeFields();
         }
 
         // ==================== 5. DAY BOOK LOGIC ====================
@@ -732,7 +820,7 @@
                 document.querySelectorAll('.entry-forms input, .entry-forms select, .entry-forms button').forEach(el => el.disabled = false);
             }
 
-            const daysTransactions = appData.transactions.filter(t => t.date === selectedDate);
+            const daysTransactions = appData.transactions.filter(t => t.date === selectedDate && t.status !== 'reversed');
             let totalIncome = 0; let totalExpense = 0; let totalCashIncome = 0; let totalCashExpense = 0;
             const tbody = document.getElementById('ledger-body');
             tbody.innerHTML = '';
@@ -761,7 +849,8 @@
                         <td>${escapeHtml(t.category)}</td>
                         <td><span style="background:#dcdde1; padding:3px 8px; border-radius:12px; font-size:0.8em; color:var(--dark);">${escapeHtml(t.mode)}</span></td>
                         <td style="font-weight:bold;">${sign} ₹${t.amount.toFixed(2)}</td>
-                        <td><button class="btn-delete" ${deleteBtnDisabled} onclick="window.deleteTransaction(${t.id})">Delete</button></td>
+                        <td>${escapeHtml(t.staffName || 'Legacy / Unassigned')}</td>
+                        <td><button class="btn-delete" ${deleteBtnDisabled} onclick="window.deleteTransaction(${t.id})">Reverse</button></td>
                     </tr>
                 `;
             });
@@ -775,17 +864,44 @@
         window.addTransaction = function(type) {
             const date = document.getElementById('work-date').value;
             const prefix = type === 'income' ? 'inc' : 'exp';
-            const desc = document.getElementById(`${prefix}-desc`).value.trim();
             const category = document.getElementById(`${prefix}-category`).value;
             const mode = document.getElementById(`${prefix}-mode`).value;
             const amount = parseFloat(document.getElementById(`${prefix}-amount`).value);
+            let desc = '';
+            const extra = {};
+            if (type === 'income') {
+                const normalizedCategory = (category || '').trim().toLowerCase();
+                if (normalizedCategory === 'room rent') {
+                    extra.guestName = document.getElementById('inc-guest-name').value.trim();
+                    extra.roomNo = document.getElementById('inc-room-no').value;
+                    extra.receiptType = document.getElementById('inc-receipt-type').value;
+                    if (!extra.guestName || !extra.roomNo || !extra.receiptType) {
+                        alert("Please enter guest name, select room number and receipt type.");
+                        return;
+                    }
+                    desc = `${extra.guestName} | Room ${extra.roomNo} | ${extra.receiptType}`;
+                } else if (normalizedCategory === 'food & beverage' || normalizedCategory === 'food and beverage') {
+                    extra.itemName = document.getElementById('inc-item-name').value;
+                    if (extra.itemName === 'Other') extra.itemName = document.getElementById('inc-item-other').value.trim();
+                    if (!extra.itemName) {
+                        alert("Please select an item name.");
+                        return;
+                    }
+                    desc = extra.itemName;
+                } else {
+                    desc = document.getElementById('inc-desc').value.trim();
+                    if (!desc) { alert("Please enter particulars."); return; }
+                }
+            } else {
+                desc = document.getElementById(`${prefix}-desc`).value.trim();
+            }
 
             if(!date || !desc || isNaN(amount) || amount <= 0) {
                 alert("Please fill all details and enter a valid amount.");
                 return;
             }
 
-            const transaction = { id: Date.now(), date: date, type: type, desc: desc, category: category, mode: mode, amount: amount };
+            const transaction = { id: Date.now(), date: date, type: type, desc: desc, category: category, mode: mode, amount: amount, ...extra };
             const normalizedMode = mode.trim().toLowerCase();
             const isElectronicPayment = normalizedMode.includes('upi') || normalizedMode.includes('card') || normalizedMode.includes('debit') || normalizedMode.includes('credit');
             if(type === 'income' && isElectronicPayment) {
@@ -799,6 +915,14 @@
             saveData();
             document.getElementById(`${prefix}-desc`).value = '';
             document.getElementById(`${prefix}-amount`).value = '';
+            if(type === 'income') {
+                document.getElementById('inc-guest-name').value = '';
+                document.getElementById('inc-room-no').value = '';
+                document.getElementById('inc-receipt-type').value = '';
+                document.getElementById('inc-item-name').value = '';
+                document.getElementById('inc-item-other').value = '';
+                document.getElementById('inc-item-other-wrap').style.display = 'none';
+            }
             if(type === 'income') {
                 ['upi-device-name','upi-device-id','upi-transaction-number'].forEach(id => document.getElementById(id).value = '');
                 document.getElementById('upi-payment-confirmation').value = 'Not Confirmed';
@@ -822,7 +946,7 @@
             if(!fromDate || !toDate) { alert("Please select both From and To dates."); return; }
             if(fromDate > toDate) { alert("'From Date' cannot be after 'To Date'."); return; }
 
-            currentReportData = appData.transactions.filter(t => t.date >= fromDate && t.date <= toDate);
+            currentReportData = appData.transactions.filter(t => t.date >= fromDate && t.date <= toDate && t.status !== 'reversed');
             currentReportData.sort((a, b) => new Date(a.date) - new Date(b.date));
 
             document.getElementById('print-date-range').innerText = `Statement from ${formatDateUI(fromDate)} to ${formatDateUI(toDate)}`;
@@ -849,6 +973,7 @@
                             <td>${escapeHtml(t.category)}</td>
                             <td>${escapeHtml(t.mode)}</td>
                             <td style="font-weight:bold;">${sign} ₹${(Number(t.amount)||0).toFixed(2)}</td>
+                            <td>${escapeHtml(t.staffName || 'Legacy / Unassigned')}</td>
                         </tr>
                     `;
                 });
@@ -857,6 +982,8 @@
             document.getElementById('report-total-income').innerText = money(totalIncome);
             document.getElementById('report-total-expense').innerText = money(totalExpense);
             document.getElementById('report-net-diff').innerText = money(totalIncome - totalExpense);
+            const staffTotals={};currentReportData.forEach(t=>{const who=t.staffName||'Legacy / Unassigned';if(!staffTotals[who])staffTotals[who]={income:0,expense:0,count:0};staffTotals[who][t.type==='income'?'income':'expense']+=Number(t.amount)||0;staffTotals[who].count++;});
+            const staffBody=document.getElementById('staff-report-body');if(staffBody){const names=Object.keys(staffTotals).sort();staffBody.innerHTML=names.length?names.map(n=>{const x=staffTotals[n];return `<tr><td>${escapeHtml(n)}</td><td>${money(x.income)}</td><td>${money(x.expense)}</td><td>${money(x.income-x.expense)}</td><td>${x.count}</td></tr>`;}).join(''):'<tr><td colspan="5" class="empty-state">No staff entries in this period.</td></tr>'; }
 
             // Group-wise CASH summary: only transactions recorded in Cash mode.
             const groupMap = {};
@@ -1188,7 +1315,103 @@
         document.getElementById('settle-date').value=dateToday();document.getElementById('machine-date').value=dateToday();
         // Render modules when opening or after transaction changes.
 
+        // ==================== DAY BOOK V4 UPGRADE LAYER ====================
+        // Preserve the original raviPalaceDB schema and extend it in-place.
+        const V4_KEY='raviPalaceDB';
+        const V4_BACKUP_KEY='raviPalaceDB_pre_v4_backup';
+        if(!localStorage.getItem(V4_BACKUP_KEY) && localStorage.getItem(V4_KEY)) localStorage.setItem(V4_BACKUP_KEY,localStorage.getItem(V4_KEY));
+        appData.staff=Array.isArray(appData.staff)?appData.staff:[];
+        appData.auditLogs=Array.isArray(appData.auditLogs)?appData.auditLogs:[];
+        appData.cashCounts=Array.isArray(appData.cashCounts)?appData.cashCounts:[];
+        appData.cashHandovers=Array.isArray(appData.cashHandovers)?appData.cashHandovers:[];
+        appData.schemaVersion=4;
+        let activeStaff=null;
+        const denominations=[500,200,100,50,20,10,5,2,1];
+        function v4LocalDate(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
+        function v4Esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+        async function v4Hash(pin){const data=new TextEncoder().encode(String(pin));const digest=await crypto.subtle.digest('SHA-256',data);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}
+        function v4Audit(action,ref,details){appData.auditLogs.push({id:'AUD-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),timestamp:new Date().toISOString(),staffId:activeStaff?.id||'SYSTEM',staffName:activeStaff?.name||'System',action,reference:String(ref??''),details:String(details??'')});saveData();}
+        function v4RequireAdmin(){if(!activeStaff||activeStaff.role!=='admin'){alert('Administrator PIN access is required for this action.');return false;}return true;}
+        async function v4Login(){
+          if(!appData.staff.length){let name=prompt('First-time setup: Enter administrator name','Administrator');if(!name||!name.trim())throw new Error('Administrator setup cancelled.');let pin=prompt('Create administrator PIN (4–8 digits)');if(!/^\d{4,8}$/.test(pin||''))throw new Error('A 4–8 digit administrator PIN is required. Reload to try again.');appData.staff.push({id:'ADMIN001',name:name.trim(),role:'admin',pinHash:await v4Hash(pin),active:true,createdAt:new Date().toISOString()});saveData();}
+          for(let attempt=0;attempt<3;attempt++){let pin=prompt('Hotel Ravi Palace Day Book v4\nEnter your staff PIN');if(pin===null)throw new Error('Login cancelled.');const hash=await v4Hash(pin);const found=appData.staff.find(s=>s.active!==false&&s.pinHash===hash);if(found){activeStaff=found;sessionStorage.setItem('hrp_v4_staff',found.id);document.getElementById('active-staff-label').textContent=found.name+' · '+found.role.toUpperCase();v4Audit('LOGIN','SESSION','Staff logged in');return; }alert('Incorrect PIN. Attempts remaining: '+(2-attempt));}
+          throw new Error('Too many incorrect PIN attempts. Reload the page to try again.');
+        }
+        // Replace persistence function without changing the legacy storage key.
+        saveData=function(){localStorage.setItem(V4_KEY,JSON.stringify(appData));};
+        function v4CurrentDate(){return document.getElementById('work-date').value||v4LocalDate();}
+        function v4CashExpected(date){return Number(appData.openingBalances[date]||0)+appData.transactions.filter(t=>t.date===date&&String(t.mode||'').toLowerCase()==='cash'&&t.status!=='reversed').reduce((n,t)=>n+(t.type==='income'?1:-1)*Number(t.amount||0),0);}
+        function v4RenderCash(){
+          const host=document.getElementById('denomination-fields');if(!host)return;
+          host.innerHTML=denominations.map(d=>`<div style="display:grid;grid-template-columns:70px 1fr 95px;gap:10px;align-items:center;margin:7px 0"><b>₹${d}</b><input type="number" min="0" step="1" id="denom-${d}" value="0" oninput="window.updateCashTotal()" placeholder="Count"><span id="denom-total-${d}">₹0.00</span></div>`).join('');
+          const staffOpts=appData.staff.filter(x=>x.active!==false).map(x=>`<option value="${v4Esc(x.id)}">${v4Esc(x.name)}</option>`).join('');
+          ['handover-from','handover-to'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=staffOpts;});window.updateCashTotal();
+          const date=v4CurrentDate();const rows=appData.cashHandovers.filter(x=>x.date===date);document.getElementById('handover-body').innerHTML=rows.length?rows.map(x=>`<tr><td>${v4Esc(x.date)}</td><td>${v4Esc(x.fromName)}</td><td>${v4Esc(x.toName)}</td><td>${money(x.amount)}</td><td>${v4Esc(x.note)}</td><td>${v4Esc(x.recordedBy)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No handovers for selected date.</td></tr>';
+          const counts=appData.cashCounts.filter(x=>x.date===date);document.getElementById('cash-count-body').innerHTML=counts.length?counts.slice().reverse().map(x=>`<tr><td>${v4Esc(x.date)}</td><td>${money(x.expected)}</td><td>${money(x.physical)}</td><td style="font-weight:700;color:${x.difference<0?'#dc5265':x.difference>0?'#15966f':'#334155'}">${money(x.difference)}</td><td>${v4Esc(x.staffName)}</td><td>${v4Esc(x.note)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No physical cash counts for selected date.</td></tr>';
+        }
+        window.updateCashTotal=function(){let total=0;denominations.forEach(d=>{const n=Math.max(0,Math.floor(Number(document.getElementById('denom-'+d)?.value)||0));const v=n*d;total+=v;const out=document.getElementById('denom-total-'+d);if(out)out.textContent=money(v);});const out=document.getElementById('physical-cash-total');if(out)out.textContent=money(total);};
+        window.saveCashCount=function(){const date=v4CurrentDate();if(appData.closedDays[date])return alert('Selected day is locked. Reopen it first.');let physical=0;const breakdown={};denominations.forEach(d=>{const n=Math.max(0,Math.floor(Number(document.getElementById('denom-'+d).value)||0));breakdown[d]=n;physical+=d*n;});const expected=v4CashExpected(date);const row={id:Date.now(),date,expected,physical,difference:Number((physical-expected).toFixed(2)),breakdown,note:document.getElementById('cash-count-note').value.trim(),staffId:activeStaff.id,staffName:activeStaff.name,createdAt:new Date().toISOString()};appData.cashCounts.push(row);v4Audit('CASH_COUNT',row.id,`Expected ${expected}; physical ${physical}; difference ${row.difference}`);saveData();document.getElementById('cash-count-result').textContent=`Saved. Difference: ${money(row.difference)}`;v4RenderCash();};
+        window.saveHandover=function(){const date=v4CurrentDate();if(appData.closedDays[date])return alert('Selected day is locked. Reopen it first.');const from=appData.staff.find(x=>x.id===document.getElementById('handover-from').value),to=appData.staff.find(x=>x.id===document.getElementById('handover-to').value),amount=Number(document.getElementById('handover-amount').value);if(!from||!to||from.id===to.id||!Number.isFinite(amount)||amount<=0)return alert('Select two different staff members and enter a valid amount.');const row={id:Date.now(),date,fromId:from.id,fromName:from.name,toId:to.id,toName:to.name,amount,note:document.getElementById('handover-note').value.trim(),recordedBy:activeStaff.name,createdAt:new Date().toISOString()};appData.cashHandovers.push(row);v4Audit('CASH_HANDOVER',row.id,`${from.name} to ${to.name}: ${money(amount)}`);saveData();document.getElementById('handover-amount').value='';document.getElementById('handover-note').value='';v4RenderCash();alert('Cash handover recorded.');};
+        window.addStaffMember=async function(){if(!v4RequireAdmin())return;const name=document.getElementById('staff-new-name').value.trim(),id=document.getElementById('staff-new-id').value.trim().toUpperCase(),pin=document.getElementById('staff-new-pin').value,role=document.getElementById('staff-new-role').value;if(!name||!id||!/^[0-9]{4,8}$/.test(pin))return alert('Enter name, unique Staff ID and a 4–8 digit PIN.');if(appData.staff.some(s=>s.id.toLowerCase()===id.toLowerCase()))return alert('Staff ID already exists.');appData.staff.push({id,name,role,pinHash:await v4Hash(pin),active:true,createdAt:new Date().toISOString()});v4Audit('STAFF_CREATED',id,`${name} (${role})`);saveData();['staff-new-name','staff-new-id','staff-new-pin'].forEach(x=>document.getElementById(x).value='');window.renderStaff();v4RenderCash();alert('Staff member added.');};
+        window.changeMyPin=async function(){
+          if(!activeStaff)return alert('Please log in first.');
+          const current=prompt('Enter your current 4–8 digit PIN:');if(current===null)return;
+          if(await v4Hash(current)!==activeStaff.pinHash)return alert('Current PIN is incorrect.');
+          const next=prompt('Enter your new 4–8 digit PIN:');if(next===null)return;
+          if(!/^\d{4,8}$/.test(next))return alert('New PIN must contain 4–8 digits.');
+          const confirmPin=prompt('Confirm your new PIN:');if(confirmPin===null)return;
+          if(next!==confirmPin)return alert('PIN confirmation does not match.');
+          activeStaff.pinHash=await v4Hash(next);activeStaff.pinChangedAt=new Date().toISOString();
+          v4Audit('OWN_PIN_CHANGED',activeStaff.id,'Staff member changed their own PIN');saveData();alert('Your PIN has been changed successfully.');
+        };
+        window.resetStaffPin=async function(id){
+          if(!v4RequireAdmin())return;
+          const staff=appData.staff.find(x=>x.id===id);if(!staff)return alert('Staff member not found.');
+          if(staff.id===activeStaff.id)return alert('Use Change My PIN to change your own PIN.');
+          const next=prompt(`Set a temporary/new PIN for ${staff.name} (4–8 digits):`);if(next===null)return;
+          if(!/^\d{4,8}$/.test(next))return alert('PIN must contain 4–8 digits.');
+          const confirmPin=prompt('Confirm the new PIN:');if(confirmPin===null)return;
+          if(next!==confirmPin)return alert('PIN confirmation does not match.');
+          staff.pinHash=await v4Hash(next);staff.pinChangedAt=new Date().toISOString();staff.mustChangePin=true;
+          v4Audit('STAFF_PIN_RESET',staff.id,`Administrator reset PIN for ${staff.name}; change at next login recommended`);saveData();window.renderStaff();alert(`PIN reset for ${staff.name}. Share the new PIN securely.`);
+        };
+        window.renderStaff=function(){const body=document.getElementById('staff-body');if(!body)return;body.innerHTML=appData.staff.map(s=>`<tr><td>${v4Esc(s.id)}</td><td>${v4Esc(s.name)}</td><td>${v4Esc(s.role)}</td><td>${s.active===false?'Inactive':'Active'}</td><td>${s.id===activeStaff?.id?'<small>Current user</small>':`<button class="btn-secondary btn-small" onclick="window.resetStaffPin('${v4Esc(s.id)}')">Reset PIN</button> <button class="btn-secondary btn-small" onclick="window.toggleStaff('${v4Esc(s.id)}')">${s.active===false?'Activate':'Deactivate'}</button>`}</td></tr>`).join('');};
+        window.toggleStaff=function(id){if(!v4RequireAdmin())return;const s=appData.staff.find(x=>x.id===id);if(!s||s.id==='ADMIN001'&&s.id===activeStaff.id)return alert('Cannot deactivate the active administrator.');if(!confirm(`${s.active===false?'Activate':'Deactivate'} ${s.name}?`))return;s.active=s.active===false;v4Audit('STAFF_STATUS_CHANGED',id,`${s.name}: ${s.active?'Active':'Inactive'}`);saveData();window.renderStaff();v4RenderCash();};
+        window.renderAudit=function(){const body=document.getElementById('audit-body');if(!body)return;const q=(document.getElementById('audit-search')?.value||'').toLowerCase(),date=document.getElementById('audit-date')?.value||'';const rows=appData.auditLogs.filter(x=>(!date||x.timestamp.slice(0,10)===date)&&(!q||[x.staffName,x.action,x.reference,x.details].join(' ').toLowerCase().includes(q))).slice().reverse();body.innerHTML=rows.length?rows.map(x=>`<tr><td>${v4Esc(new Date(x.timestamp).toLocaleString())}</td><td>${v4Esc(x.staffName)}</td><td>${v4Esc(x.action)}</td><td>${v4Esc(x.reference)}</td><td>${v4Esc(x.details)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty-state">No audit entries match this filter.</td></tr>';};
+        // PIN-gated login and admin-only day reopening. Opening the day remains available to the signed-in staff member.
+        const originalCloseDay=window.closeTodayBook;
+        window.closeTodayBook=function(){const date=v4CurrentDate();if(appData.closedDays[date]){if(!v4RequireAdmin())return;const reason=prompt('Reason for reopening the locked Day Book (mandatory):');if(!reason||!reason.trim())return alert('Reopening cancelled. A reason is mandatory.');appData.closedDays[date]=false;appData.dayReopenLog=appData.dayReopenLog||[];appData.dayReopenLog.push({date,reason:reason.trim(),staffId:activeStaff.id,staffName:activeStaff.name,timestamp:new Date().toISOString()});v4Audit('DAY_REOPENED',date,reason.trim());saveData();window.loadDayBook();alert('Day Book reopened.');}else{if(!confirm('Lock and close '+date+'? A backup file will be downloaded.'))return;appData.closedDays[date]=true;v4Audit('DAY_LOCKED',date,'Day Book locked by '+activeStaff.name);saveData();window.loadDayBook();window.exportBackup();alert('Day Book locked and backup downloaded.');}};
+        const originalAddTransaction=window.addTransaction;
+        window.addTransaction=function(type){const date=v4CurrentDate();if(appData.closedDays[date])return alert('This Day Book is locked.');const before=appData.transactions.length;originalAddTransaction(type);if(appData.transactions.length>before){const t=appData.transactions[appData.transactions.length-1];t.staffId=activeStaff.id;t.staffName=activeStaff.name;t.createdAt=new Date().toISOString();t.status='active';v4Audit('TRANSACTION_CREATED',t.id,`${type} ${t.desc}: ${money(t.amount)} (${t.mode})`);saveData();window.loadDayBook();}};
+        window.deleteTransaction=function(id){const t=appData.transactions.find(x=>x.id===id);if(!t)return;if(appData.closedDays[t.date])return alert('Locked day. Reopen it with administrator PIN first.');if(!confirm('Reverse this transaction? Original record will be retained for audit.'))return;const reason=prompt('Reason for reversal (mandatory):');if(!reason||!reason.trim())return alert('Reversal cancelled. A reason is mandatory.');t.status='reversed';t.reversedAt=new Date().toISOString();t.reversedBy=activeStaff.name;t.reversalReason=reason.trim();v4Audit('TRANSACTION_REVERSED',id,reason.trim());saveData();window.loadDayBook();window.renderUpiModule();window.renderReconciliation();};
+        // Ensure legacy entries are treated as active and remain visible after migration.
+        appData.transactions.forEach(t=>{if(!t.status)t.status='active';});
+        const oldLoadDayBook=window.loadDayBook;
+        window.loadDayBook=function(){oldLoadDayBook();const date=v4CurrentDate();const locked=!!appData.closedDays[date];document.querySelectorAll('.entry-forms input,.entry-forms select,.entry-forms button').forEach(el=>el.disabled=locked);};
+        // Patch original totals and reports to ignore reversed records without deleting history.
+        const oldCalculateClosing=calculateDateClosingCash;
+        calculateDateClosingCash=function(date){return Number(appData.openingBalances[date]||0)+appData.transactions.filter(t=>t.date===date&&String(t.mode||'').toLowerCase()==='cash'&&t.status!=='reversed').reduce((s,t)=>s+(t.type==='income'?1:-1)*Number(t.amount||0),0);};
+        const oldRenderUpi=window.renderUpiModule;
+        if(oldRenderUpi){window.renderUpiModule=function(){oldRenderUpi();};}
+        // Add staff attribution and audit events to existing electronic-payment workflows.
+        const v4AddMachine=window.addMachineTxn;
+        if(v4AddMachine)window.addMachineTxn=function(){const before=appData.machineTransactions.length;v4AddMachine();if(appData.machineTransactions.length>before){const m=appData.machineTransactions.at(-1);m.staffId=activeStaff.id;m.staffName=activeStaff.name;v4Audit('MACHINE_TRANSACTION_ADDED',m.id,`${m.provider} ${money(m.amount)}`);saveData();}};
+        const v4LinkMachine=window.linkMachineToDaybook;
+        if(v4LinkMachine)window.linkMachineToDaybook=function(dayId,machineId){const result=v4LinkMachine(dayId,machineId);v4Audit('MACHINE_LINK_UPDATED',machineId,`Linked to Day Book transaction ${dayId}`);return result;};
+        const v4CreateSettlement=window.createBulkSettlement;
+        if(v4CreateSettlement)window.createBulkSettlement=function(){const before=appData.bulkSettlements.length;v4CreateSettlement();if(appData.bulkSettlements.length>before){const b=appData.bulkSettlements.at(-1);b.staffId=activeStaff.id;b.staffName=activeStaff.name;v4Audit('BANK_SETTLEMENT_CREATED',b.id,`${b.bank} ${money(b.net)}; variance ${money(b.variance)}`);saveData();}};
+        const v4UpdateSettlement=window.updateUpiSettlement;
+        if(v4UpdateSettlement)window.updateUpiSettlement=function(id){v4UpdateSettlement(id);v4Audit('UPI_SETTLEMENT_UPDATED',id,'Settlement details updated');};
+        const v4ImportCSVFile=importCSVFile;
+        importCSVFile=function(file,kind){if(appData.closedDays[v4CurrentDate()]){alert('Selected Day Book date is locked. Reopen it before importing payment data.');return;}v4ImportCSVFile(file,kind);v4Audit(kind==='machine'?'MACHINE_CSV_IMPORTED':'BANK_CSV_IMPORTED',file.name,'CSV import requested by '+activeStaff.name);};
+        document.getElementById('btn-tab-cash').addEventListener('click',function(){switchTab('cash-module',this);v4RenderCash();});
+        document.getElementById('btn-tab-staff').addEventListener('click',function(){switchTab('staff-module',this);window.renderStaff();});
+        document.getElementById('btn-tab-audit').addEventListener('click',function(){switchTab('audit-module',this);window.renderAudit();});
+        // Attach staff identity to all future transaction entries; guard locked date at the event boundary.
+
         // ==================== 8. STARTUP SCRIPT ====================
+        (async()=>{
+        await v4Login();
         saveData();
         const today = new Date();
         document.getElementById('work-date').valueAsDate = today;
@@ -1196,6 +1419,8 @@
         document.getElementById('report-to-date').valueAsDate = today;
         renderDropdowns();
         window.loadDayBook();
+        v4RenderCash();window.renderStaff();window.renderAudit();
+        })().catch(err=>{alert(err.message||String(err));document.body.innerHTML="<div style='font:16px Arial;padding:40px'><h2>Day Book login required</h2><p>Reload the page to retry PIN setup or login.</p></div>";});
 
     </script>
 </body>
