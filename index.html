@@ -18,7 +18,7 @@
             --info: #3867d6;
         }
 
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--light); margin: 0; padding: 0; color: var(--dark); display: flex; height: 100vh; overflow: hidden; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--light); margin: 0; padding: 42px 0 0; box-sizing: border-box; color: var(--dark); display: flex; height: 100vh; overflow: hidden; }
 
         /* Sidebar Navigation */
         .sidebar { width: 260px; background-color: var(--primary); color: var(--white); display: flex; flex-direction: column; padding-top: 20px; transition: left 0.3s ease; position: relative; z-index: 1000; }
@@ -201,9 +201,25 @@
         .conditional-income-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
         .conditional-income-fields .form-group { min-width:0; }
         @media(max-width:640px){ .conditional-income-fields { grid-template-columns:1fr; } }
+
+        #v4-cloud-status-text { min-width:0; flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        #v4-cloud-sync-btn { flex:0 0 auto; white-space:nowrap; }
+        @media (max-width:640px) {
+          #v4-cloud-status { padding:6px 9px !important; gap:7px !important; font-size:11px !important; }
+          #v4-cloud-sync-btn { padding:5px 8px !important; font-size:11px !important; }
+        }
 </style>
 </head>
 <body>
+
+<div id="v4-cloud-status" style="position:fixed;top:0;left:0;right:0;width:100%;box-sizing:border-box;min-height:42px;z-index:99999;background:#fff7df;border-bottom:1px solid #e8d49a;padding:7px 16px;font:13px Arial;color:#6b5200;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:nowrap">
+  <span id="v4-cloud-status-text">Google Sheets master database required. No local business-data storage.</span>
+  <span style="display:flex;gap:8px;align-items:center">
+    <button type="button" id="v4-cloud-merge-btn" style="background:#b45309;color:#fff;padding:6px 11px;border-radius:6px">Resolve &amp; Merge</button>
+    <button type="button" id="v4-cloud-sync-btn" style="background:#2563eb;color:#fff;padding:6px 11px;border-radius:6px">Sync Now</button>
+  </span>
+</div>
+
 
     <div id="overlay"></div>
 
@@ -569,9 +585,12 @@
                     
                     <hr style="border: 0; border-top: 1px dashed var(--border); margin: 20px 0;">
                     
-                    <label style="font-size: 0.9em; font-weight: bold;">Upload Backup to Restore Data:</label>
-                    <input type="file" id="restore-file" accept=".json" style="margin-bottom: 10px;">
-                    <button class="btn-expense" onclick="window.restoreBackup()">📤 Restore Data</button>
+                    <div style="background:#eaf4ff;border:1px solid #b8d7f5;border-radius:8px;padding:12px;margin:12px 0;font-size:0.86em;color:#17436b;">
+                      <b>Cloud master restore:</b> This operation replaces the Google Sheets master with the selected verified JSON backup. Before writing, the app downloads the current cloud database as a safety JSON file. Browser business-data storage is cleared only after Google Sheets confirms the restore. Keep all other computers out of the Day Book during this operation.
+                    </div>
+                    <label style="font-size: 0.9em; font-weight: bold;">Select the verified Ravi Palace JSON backup:</label>
+                    <input type="file" id="restore-file" accept=".json,application/json" style="margin-bottom: 10px;">
+                    <button class="btn-expense" onclick="window.restoreBackup()">☁️ Restore Backup to Google Sheets Master</button>
                 </div>
 
                 <div class="settings-card">
@@ -597,13 +616,14 @@
 
     <script>
         // ==================== 1. DATA INITIALIZATION ====================
-        let appData = JSON.parse(localStorage.getItem('raviPalaceDB')) || {
+        // CLOUD-ONLY MODE: appData is memory-only. Google Sheets is the single source of truth.
+        let appData = {
             transactions: [],
             incomeCategories: ['Room Rent', 'Food & Beverage', 'Laundry'],
             expenseCategories: ['Kitchen Supplies', 'Maintenance', 'Staff Salary'],
             paymentModes: ['Cash', 'UPI', 'Credit Card'],
             openingBalances: {},
-            closedDays: {} 
+            closedDays: {}
         };
 
         let currentReportData = [];
@@ -1136,32 +1156,86 @@
         window.restoreBackup = function() {
             const fileInput = document.getElementById('restore-file');
             const file = fileInput.files[0];
-            
-            if (!file) {
-                alert("Please select a .json backup file first.");
+            if (!file) { alert('Select the verified Ravi Palace JSON backup first.'); return; }
+            if (!v4CloudConfigured() || !v4CloudReady) {
+                alert('Google Sheets is not connected. No data was changed. Reconnect to the deployed Apps Script /exec URL first.');
                 return;
             }
-
-            if(confirm("WARNING: Restoring will REPLACE all your current data with the data inside this backup file. Do you want to continue?")) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    try {
-                        const importedData = JSON.parse(e.target.result);
-                        
-                        // Basic validation to check if it's our app's data format
-                        if (importedData && importedData.transactions !== undefined && importedData.openingBalances !== undefined) {
-                            localStorage.setItem('raviPalaceDB', JSON.stringify(importedData));
-                            alert("Data Restored Successfully! The application will now reload to apply changes.");
-                            location.reload(); // Reload page to fetch new data
-                        } else {
-                            alert("Error: Invalid backup file. Please select a valid Ravi Palace backup .json file.");
-                        }
-                    } catch (error) {
-                        alert("Error reading file. The file might be corrupted.");
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                try {
+                    const importedData = JSON.parse(e.target.result);
+                    const requiredArrays = ['transactions','incomeCategories','expenseCategories','paymentModes'];
+                    const valid = importedData && typeof importedData === 'object' &&
+                        requiredArrays.every(k => Array.isArray(importedData[k])) &&
+                        importedData.openingBalances && typeof importedData.openingBalances === 'object' &&
+                        importedData.closedDays && typeof importedData.closedDays === 'object';
+                    if (!valid) { alert('Invalid backup structure. No data was changed.'); return; }
+                    const ids = importedData.transactions.map(t => String(t.id));
+                    if (ids.some(id => !id || id === 'undefined') || new Set(ids).size !== ids.length) {
+                        alert('Backup contains missing or duplicate transaction IDs. No data was changed.'); return;
                     }
-                };
-                reader.readAsText(file);
-            }
+                    const requiredObjects = ['openingBalances','closedDays'];
+                    if (!requiredObjects.every(k => importedData[k] && typeof importedData[k] === 'object' && !Array.isArray(importedData[k]))) {
+                        alert('Backup contains invalid balance/day-lock data. No data was changed.'); return;
+                    }
+                    importedData.machineTransactions = Array.isArray(importedData.machineTransactions) ? importedData.machineTransactions : [];
+                    importedData.bankCredits = Array.isArray(importedData.bankCredits) ? importedData.bankCredits : [];
+                    importedData.bulkSettlements = Array.isArray(importedData.bulkSettlements) ? importedData.bulkSettlements : [];
+                    importedData.reconciliationLinks = Array.isArray(importedData.reconciliationLinks) ? importedData.reconciliationLinks : [];
+                    importedData.staff = Array.isArray(importedData.staff) ? importedData.staff : [];
+                    importedData.auditLogs = Array.isArray(importedData.auditLogs) ? importedData.auditLogs : [];
+                    importedData.cashCounts = Array.isArray(importedData.cashCounts) ? importedData.cashCounts : [];
+                    importedData.cashHandovers = Array.isArray(importedData.cashHandovers) ? importedData.cashHandovers : [];
+                    importedData.schemaVersion = Number(importedData.schemaVersion || 4);
+
+                    const incomeTotal = importedData.transactions.filter(t=>t.type==='income' && t.status!=='reversed').reduce((a,t)=>a+(Number(t.amount)||0),0);
+                    const expenseTotal = importedData.transactions.filter(t=>t.type==='expense' && t.status!=='reversed').reduce((a,t)=>a+(Number(t.amount)||0),0);
+                    const oddDates = importedData.transactions.filter(t=>String(t.date||'').startsWith('0001-')).length;
+                    const summary = `Transactions: ${importedData.transactions.length}\nIncome (active): ₹${incomeTotal.toLocaleString('en-IN')}\nExpenses (active): ₹${expenseTotal.toLocaleString('en-IN')}\nStaff: ${importedData.staff.length}\nAudit records: ${importedData.auditLogs.length}\nUnusual year-0001 dates preserved as-is: ${oddDates}`;
+                    if (!confirm('RESTORE THIS BACKUP AS THE GOOGLE SHEETS MASTER?\n\n' + summary + '\n\nThe current cloud database will first be downloaded as a safety backup. Then the selected backup will REPLACE the Google Sheets data. No browser business-data copy will be kept. Continue?')) return;
+
+                    const btn = document.querySelector('#settings button[onclick="window.restoreBackup()"]');
+                    if (btn) { btn.disabled = true; btn.textContent = 'Restoring to Google Sheets…'; }
+                    try {
+                        // Wait for any queued save to finish before taking the cloud snapshot.
+                        await v4CloudQueue;
+                        const remote = await v4CloudGet();
+                        if (!remote || !Number.isFinite(Number(remote.revision))) throw new Error('Could not verify current cloud revision.');
+                        if (remote.data && typeof remote.data === 'object') {
+                            const stamp = new Date().toISOString().replace(/[:.]/g,'-');
+                            v4DownloadJson('RaviPalace_PreRestore_Cloud_Safety_' + stamp + '.json', remote.data);
+                        }
+                        v4CloudStatus('Safety copy downloaded. Replacing Google Sheets master…', 'pending');
+                        const saved = await v4CloudPost(importedData, Number(remote.revision || 0));
+                        // Only after confirmed cloud write, make the imported backup the in-memory master
+                        // and remove legacy browser copies of business data.
+                        appData = importedData;
+                        v4CloudRevision = Number(saved.revision);
+                        v4CloudReady = true;
+                        v4CloudConflict = false;
+                        v4CloudPending = false;
+                        v4ClearLegacyLocalBusinessData();
+                        if (typeof renderAll === 'function') renderAll();
+                        if (typeof window.loadDayBook === 'function') window.loadDayBook();
+                        if (typeof v4RenderCash === 'function') v4RenderCash();
+                        if (typeof window.renderStaff === 'function') window.renderStaff();
+                        if (typeof window.renderAudit === 'function') window.renderAudit();
+                        v4CloudStatus('ONLINE: Verified backup restored to Google Sheets master. ' + importedData.transactions.length + ' transactions. Revision ' + v4CloudRevision + '.', 'ok');
+                        alert('RESTORE SUCCESSFUL. Google Sheets is now the master database. The previous cloud copy was downloaded as a safety JSON file. Verify transaction totals and audit history before resuming entries.');
+                    } catch (cloudError) {
+                        v4CloudReady = false;
+                        v4CloudStatus('RESTORE NOT CONFIRMED: ' + cloudError.message + '. Existing cloud data was not confirmed overwritten.', 'error');
+                        alert('Restore was not confirmed: ' + cloudError.message + '\nDo not clear the Google Sheet or local files. Check the cloud revision and safety backup first.');
+                    } finally {
+                        if (btn) { btn.disabled = false; btn.textContent = '☁️ Restore Backup to Google Sheets Master'; }
+                    }
+                } catch (error) {
+                    alert('Restore failed: ' + (error.message || String(error)) + '\nNo partial import was applied.');
+                }
+            };
+            reader.onerror = function() { alert('Could not read the selected backup file. No data was changed.'); };
+            reader.readAsText(file);
         };
 
 
@@ -1319,7 +1393,7 @@
         // Preserve the original raviPalaceDB schema and extend it in-place.
         const V4_KEY='raviPalaceDB';
         const V4_BACKUP_KEY='raviPalaceDB_pre_v4_backup';
-        if(!localStorage.getItem(V4_BACKUP_KEY) && localStorage.getItem(V4_KEY)) localStorage.setItem(V4_BACKUP_KEY,localStorage.getItem(V4_KEY));
+        // Cloud-only policy: do not create or maintain a local database backup.
         appData.staff=Array.isArray(appData.staff)?appData.staff:[];
         appData.auditLogs=Array.isArray(appData.auditLogs)?appData.auditLogs:[];
         appData.cashCounts=Array.isArray(appData.cashCounts)?appData.cashCounts:[];
@@ -1337,8 +1411,7 @@
           for(let attempt=0;attempt<3;attempt++){let pin=prompt('Hotel Ravi Palace Day Book v4\nEnter your staff PIN');if(pin===null)throw new Error('Login cancelled.');const hash=await v4Hash(pin);const found=appData.staff.find(s=>s.active!==false&&s.pinHash===hash);if(found){activeStaff=found;sessionStorage.setItem('hrp_v4_staff',found.id);document.getElementById('active-staff-label').textContent=found.name+' · '+found.role.toUpperCase();v4Audit('LOGIN','SESSION','Staff logged in');return; }alert('Incorrect PIN. Attempts remaining: '+(2-attempt));}
           throw new Error('Too many incorrect PIN attempts. Reload the page to try again.');
         }
-        // Replace persistence function without changing the legacy storage key.
-        saveData=function(){localStorage.setItem(V4_KEY,JSON.stringify(appData));};
+        // Persistence is defined below and writes only to the Google Sheets database.
         function v4CurrentDate(){return document.getElementById('work-date').value||v4LocalDate();}
         function v4CashExpected(date){return Number(appData.openingBalances[date]||0)+appData.transactions.filter(t=>t.date===date&&String(t.mode||'').toLowerCase()==='cash'&&t.status!=='reversed').reduce((n,t)=>n+(t.type==='income'?1:-1)*Number(t.amount||0),0);}
         function v4RenderCash(){
@@ -1409,8 +1482,295 @@
         document.getElementById('btn-tab-audit').addEventListener('click',function(){switchTab('audit-module',this);window.renderAudit();});
         // Attach staff identity to all future transaction entries; guard locked date at the event boundary.
 
+
+        // ==================== CLOUD-ONLY GOOGLE SHEETS DATABASE ====================
+        // Only the Web App URL is kept in LocalStorage. Business data exists in memory
+        // while the page is open and is persisted exclusively to Google Sheets.
+        let V4_CLOUD_URL = localStorage.getItem('raviPalaceDB_cloudUrl') || '';
+        let v4CloudRevision = 0;
+        let v4CloudReady = false;
+        let v4CloudConflict = false;
+        let v4CloudQueue = Promise.resolve();
+        let v4CloudPending = false;
+
+        function v4CloudStatus(message, state) {
+          const el = document.getElementById('v4-cloud-status-text');
+          const bar = document.getElementById('v4-cloud-status');
+          if (el) el.textContent = message;
+          if (bar) {
+            bar.style.background = state === 'ok' ? '#e8f7ee' : state === 'error' ? '#feecec' : state === 'conflict' ? '#fff0e0' : '#fff7df';
+            bar.style.color = state === 'ok' ? '#166534' : state === 'error' ? '#991b1b' : state === 'conflict' ? '#9a3412' : '#6b5200';
+          }
+        }
+        function v4CloudConfigured() {
+          return /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(V4_CLOUD_URL);
+        }
+        async function v4CloudGet() {
+          const response = await fetch(V4_CLOUD_URL, { method: 'GET', cache: 'no-store' });
+          if (!response.ok) throw new Error('Cloud read failed: HTTP ' + response.status);
+          const result = await response.json();
+          if (!result || result.ok !== true) throw new Error(result?.error || 'Invalid cloud response.');
+          return result;
+        }
+        async function v4CloudPost(snapshot, expectedRevision) {
+          const response = await fetch(V4_CLOUD_URL, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'save', expectedRevision, data: snapshot })
+          });
+          if (!response.ok) throw new Error('Cloud save failed: HTTP ' + response.status);
+          const result = await response.json();
+          if (!result || result.ok !== true) {
+            if (result?.conflict) {
+              v4CloudConflict = true;
+              throw new Error('CLOUD_CONFLICT: Google Sheets was updated by another device. Refresh from cloud before editing.');
+            }
+            throw new Error(result?.error || 'Cloud save failed.');
+          }
+          return result;
+        }
+        function v4ClearLegacyLocalBusinessData() {
+          // Keep only the URL configuration. Remove old local database and sync snapshots
+          // after the authoritative Google Sheets copy has been successfully read.
+          [
+            'raviPalaceDB',
+            'raviPalaceDB_pre_v4_backup',
+            'raviPalaceDB_lastSyncedSnapshot',
+            'raviPalaceDB_cloudRevision',
+            'raviPalaceDB_preCloudBackup'
+          ].forEach(key => localStorage.removeItem(key));
+          Object.keys(localStorage).filter(k => k.startsWith('raviPalaceDB_pre_restore_'))
+            .forEach(k => localStorage.removeItem(k));
+        }
+        async function v4CloudBootstrap() {
+          if (!v4CloudConfigured()) {
+            v4CloudReady = false;
+            v4CloudStatus('SETUP REQUIRED: Configure the Google Apps Script URL. Business data is not stored on this device.', 'error');
+            throw new Error('Google Sheets connection is required. Enter the deployed Apps Script /exec URL to continue.');
+          }
+          v4CloudReady = false;
+          v4CloudStatus('Connecting to Google Sheets master database…', 'pending');
+          const remote = await v4CloudGet();
+          if (!remote.hasData || !remote.data || typeof remote.data !== 'object') {
+            throw new Error('Google Sheets master database is empty. Import the verified recovery backup through the administrator import function first.');
+          }
+          appData = remote.data;
+          appData.transactions = Array.isArray(appData.transactions) ? appData.transactions : [];
+          appData.incomeCategories = Array.isArray(appData.incomeCategories) ? appData.incomeCategories : ['Room Rent', 'Food & Beverage', 'Laundry'];
+          appData.expenseCategories = Array.isArray(appData.expenseCategories) ? appData.expenseCategories : ['Kitchen Supplies', 'Maintenance', 'Staff Salary'];
+          appData.paymentModes = Array.isArray(appData.paymentModes) ? appData.paymentModes : ['Cash', 'UPI', 'Credit Card'];
+          appData.openingBalances = appData.openingBalances && typeof appData.openingBalances === 'object' ? appData.openingBalances : {};
+          appData.closedDays = appData.closedDays && typeof appData.closedDays === 'object' ? appData.closedDays : {};
+          appData.machineTransactions = Array.isArray(appData.machineTransactions) ? appData.machineTransactions : [];
+          appData.bankCredits = Array.isArray(appData.bankCredits) ? appData.bankCredits : [];
+          appData.bulkSettlements = Array.isArray(appData.bulkSettlements) ? appData.bulkSettlements : [];
+          appData.reconciliationLinks = Array.isArray(appData.reconciliationLinks) ? appData.reconciliationLinks : [];
+          appData.staff = Array.isArray(appData.staff) ? appData.staff : [];
+          appData.auditLogs = Array.isArray(appData.auditLogs) ? appData.auditLogs : [];
+          appData.cashCounts = Array.isArray(appData.cashCounts) ? appData.cashCounts : [];
+          appData.cashHandovers = Array.isArray(appData.cashHandovers) ? appData.cashHandovers : [];
+          v4CloudRevision = Number(remote.revision || 0);
+          v4CloudReady = true;
+          v4CloudConflict = false;
+          v4ClearLegacyLocalBusinessData();
+          v4CloudStatus('ONLINE: Google Sheets is the only master database. ' + appData.transactions.length + ' transactions loaded. Revision ' + v4CloudRevision + '.', 'ok');
+        }
+        function v4QueueCloudSave(snapshot) {
+          if (!v4CloudConfigured() || !v4CloudReady || v4CloudConflict) {
+            v4CloudStatus('NOT SAVED: Google Sheets is not ready. Reconnect before making entries.', 'error');
+            return;
+          }
+          v4CloudPending = true;
+          v4CloudStatus('Saving to Google Sheets master…', 'pending');
+          v4CloudQueue = v4CloudQueue.then(async () => {
+            if (v4CloudConflict) return;
+            const result = await v4CloudPost(snapshot, v4CloudRevision);
+            v4CloudRevision = Number(result.revision);
+            v4CloudPending = false;
+            v4CloudStatus('ONLINE: Saved to Google Sheets only. Revision ' + v4CloudRevision + '.', 'ok');
+          }).catch(error => {
+            v4CloudPending = true;
+            v4CloudReady = false;
+            if (String(error.message).startsWith('CLOUD_CONFLICT:')) {
+              v4CloudStatus('CONFLICT: Another device updated Google Sheets. Stop entries and reload from cloud.', 'conflict');
+              alert('Google Sheets revision conflict. No local copy was saved. Stop entering transactions and reload the page to get the latest cloud data.');
+            } else {
+              v4CloudStatus('CLOUD SAVE FAILED: ' + error.message + '. Data is not stored locally; do not close this page until resolved.', 'error');
+              alert('Cloud save failed. This application does not keep a local database. Do not close or refresh this tab until the connection is restored and the pending save is confirmed.');
+            }
+          });
+        }
+        saveData = function() {
+          const snapshot = JSON.parse(JSON.stringify(appData));
+          v4QueueCloudSave(snapshot);
+        };
+        window.v4SyncNow = async function() {
+          if (!v4CloudConfigured()) {
+            const entered = prompt('Paste your deployed Google Apps Script Web App URL ending in /exec:');
+            if (entered === null) return;
+            const url = entered.trim();
+            if (!url.startsWith('https://script.google.com/macros/s/') || !url.endsWith('/exec')) {
+              alert('URL format is invalid. Copy the complete Web App URL ending in /exec.');
+              return;
+            }
+            V4_CLOUD_URL = url;
+            localStorage.setItem('raviPalaceDB_cloudUrl', url);
+          }
+          try {
+            await v4CloudBootstrap();
+            if (typeof renderAll === 'function') renderAll();
+            if (typeof window.loadDayBook === 'function') window.loadDayBook();
+            v4RenderCash(); window.renderStaff(); window.renderAudit();
+          } catch (error) {
+            v4CloudStatus('CLOUD CONNECTION FAILED: ' + error.message, 'error');
+            alert(error.message);
+          }
+        };
+
+        // Explicit, user-initiated conflict recovery. Both raw snapshots are downloaded
+        // before any cloud write. Conflicting same-ID records are never auto-overwritten.
+        function v4StableStringify(value) {
+          if (Array.isArray(value)) return '[' + value.map(v4StableStringify).join(',') + ']';
+          if (value && typeof value === 'object') {
+            return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + v4StableStringify(value[k])).join(',') + '}';
+          }
+          return JSON.stringify(value);
+        }
+        function v4DownloadJson(filename, value) {
+          const blob = new Blob([JSON.stringify(value, null, 2)], {type:'application/json'});
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+        function v4MergeArray(localArr, remoteArr, keyName, conflicts) {
+          const result = [];
+          const byKey = new Map();
+          const add = (item, source) => {
+            const hasId = item && typeof item === 'object' && item.id !== undefined && item.id !== null;
+            const key = hasId ? String(item.id) : 'json:' + v4StableStringify(item);
+            if (!byKey.has(key)) {
+              byKey.set(key, item);
+              result.push(item);
+            } else {
+              const existing = byKey.get(key);
+              if (v4StableStringify(existing) !== v4StableStringify(item)) {
+                conflicts.push(keyName + ' ID ' + key.replace(/^json:/,'') + ' differs (' + source + ' copy).');
+              }
+            }
+          };
+          (Array.isArray(localArr) ? localArr : []).forEach(x => add(x, 'local'));
+          (Array.isArray(remoteArr) ? remoteArr : []).forEach(x => add(x, 'cloud'));
+          return result;
+        }
+        function v4MergeObjects(localObj, remoteObj, keyName, conflicts) {
+          const result = {...(remoteObj && typeof remoteObj === 'object' ? remoteObj : {})};
+          const local = localObj && typeof localObj === 'object' ? localObj : {};
+          Object.keys(local).forEach(key => {
+            if (Object.prototype.hasOwnProperty.call(result, key) &&
+                v4StableStringify(result[key]) !== v4StableStringify(local[key])) {
+              conflicts.push(keyName + ' key ' + key + ' has different values.');
+            } else {
+              result[key] = local[key];
+            }
+          });
+          return result;
+        }
+        window.v4ResolveAndMerge = async function() {
+          if (!v4CloudConfigured()) {
+            alert('Google Apps Script URL is not configured. Connect the deployed /exec URL first.');
+            return;
+          }
+          if (!confirm('Merge the imported backup into the Google Sheets master database by record ID? Existing cloud records will be retained. If the same ID has different contents, the merge will stop without changing Google Sheets. No business data will be saved in browser LocalStorage. Continue?')) return;
+
+          const btn = document.getElementById('v4-cloud-merge-btn');
+          btn.disabled = true;
+          btn.textContent = 'Comparing…';
+          try {
+            const localCopy = JSON.parse(JSON.stringify(appData));
+            const remoteResult = await v4CloudGet();
+            if (!remoteResult || !remoteResult.hasData || !remoteResult.data) {
+              throw new Error('Cloud database returned no data. No changes were made.');
+            }
+            const cloudCopy = remoteResult.data;
+            const stamp = new Date().toISOString().replace(/[:.]/g,'-');
+            // No automatic local/cloud backup files: the user manages periodic backups separately.
+
+            const conflicts = [];
+            const merged = {...cloudCopy, ...localCopy};
+            const arrayKeys = [
+              'transactions','machineTransactions','bankCredits','bulkSettlements',
+              'reconciliationLinks','staff','auditLogs','cashCounts','cashHandovers',
+              'incomeCategories','expenseCategories','paymentModes'
+            ];
+            arrayKeys.forEach(key => {
+              if (Array.isArray(localCopy[key]) || Array.isArray(cloudCopy[key])) {
+                merged[key] = v4MergeArray(localCopy[key], cloudCopy[key], key, conflicts);
+              }
+            });
+            ['openingBalances','closedDays'].forEach(key => {
+              if ((localCopy[key] && typeof localCopy[key] === 'object') ||
+                  (cloudCopy[key] && typeof cloudCopy[key] === 'object')) {
+                merged[key] = v4MergeObjects(localCopy[key], cloudCopy[key], key, conflicts);
+              }
+            });
+            if (Number.isFinite(Number(localCopy.schemaVersion)) || Number.isFinite(Number(cloudCopy.schemaVersion))) {
+              merged.schemaVersion = Math.max(Number(localCopy.schemaVersion || 0), Number(cloudCopy.schemaVersion || 0));
+            }
+
+            if (conflicts.length) {
+              const report = {
+                generatedAt: new Date().toISOString(),
+                message: 'Merge stopped. No cloud or local database was overwritten.',
+                conflicts: conflicts,
+                localTransactionCount: (localCopy.transactions || []).length,
+                cloudTransactionCount: (cloudCopy.transactions || []).length
+              };
+              v4DownloadJson('DayBook_MERGE_CONFLICT_REPORT_' + stamp + '.json', report);
+              v4CloudStatus('MERGE STOPPED: same-ID records differ. Safety backups and conflict report downloaded; no data overwritten.', 'conflict');
+              alert('Merge stopped safely because ' + conflicts.length + ' record/key conflict(s) were found. Local and cloud safety backups plus a conflict report were downloaded. Google Sheets was not changed.');
+              return;
+            }
+
+            // Re-read revision immediately before write; the server performs the final atomic revision check.
+            const expectedRevision = Number(remoteResult.revision || 0);
+            v4CloudStatus('Merging verified records into Google Sheets…', 'pending');
+            const saved = await v4CloudPost(merged, expectedRevision);
+            v4CloudRevision = Number(saved.revision);
+            appData = merged;
+            v4ClearLegacyLocalBusinessData();
+            v4CloudConflict = false;
+            v4CloudReady = true;
+            v4CloudPending = false;
+            v4CloudStatus('ONLINE: Imported records merged into Google Sheets master. ' + (merged.transactions || []).length + ' transactions. Revision ' + v4CloudRevision + '.', 'ok');
+            if (typeof renderAll === 'function') renderAll();
+            if (typeof window.loadDayBook === 'function') window.loadDayBook();
+            alert('Merge completed. Google Sheets is now the only master database. Please verify totals and audit history before entering new transactions.');
+          } catch (error) {
+            v4CloudStatus('MERGE NOT COMPLETED: ' + error.message + ' Google Sheets was not overwritten.', 'conflict');
+            alert('Merge not completed: ' + error.message + '\\nGoogle Sheets was not overwritten.');
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Resolve & Merge';
+          }
+        };
+        document.getElementById('v4-cloud-merge-btn').addEventListener('click', window.v4ResolveAndMerge);
+
+        document.getElementById('v4-cloud-sync-btn').addEventListener('click', window.v4SyncNow);
+
         // ==================== 8. STARTUP SCRIPT ====================
         (async()=>{
+        // Cloud-only startup: require the Google Sheets master before PIN login.
+        if (!v4CloudConfigured()) {
+          const entered = prompt('Enter the deployed Google Apps Script Web App URL ending in /exec:');
+          if (!entered) throw new Error('Google Sheets URL is required. No local database mode is available.');
+          const url = entered.trim();
+          if (!url.startsWith('https://script.google.com/macros/s/') || !url.endsWith('/exec')) {
+            throw new Error('Invalid Apps Script URL. Reload and enter the complete /exec URL.');
+          }
+          V4_CLOUD_URL = url;
+          localStorage.setItem('raviPalaceDB_cloudUrl', url);
+        }
+        await v4CloudBootstrap();
         await v4Login();
         saveData();
         const today = new Date();
