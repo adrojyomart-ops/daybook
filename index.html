@@ -1474,7 +1474,26 @@
         function v4Esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
         async function v4Hash(pin){const data=new TextEncoder().encode(String(pin));const digest=await crypto.subtle.digest('SHA-256',data);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}
         function v4Audit(action,ref,details){appData.auditLogs.push({id:'AUD-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),timestamp:new Date().toISOString(),staffId:activeStaff?.id||'SYSTEM',staffName:activeStaff?.name||'System',action,reference:String(ref??''),details:String(details??'')});saveData();}
-        function v4RequireAdmin(){if(!activeStaff||activeStaff.role!=='admin'){alert('Administrator PIN access is required for this action.');return false;}return true;}
+        function v5IsAdmin(staff=activeStaff){
+          if(!staff)return false;
+          const role=String(staff.role||'').trim().toLowerCase();
+          return role==='admin'||role==='administrator'||role.includes('admin')||String(staff.id||'').trim().toUpperCase()==='ADMIN001';
+        }
+        function v5CloseLegacyAdminShifts(){
+          let changed=false;
+          (appData.shiftSessions||[]).forEach(row=>{
+            const owner=appData.staff.find(st=>st.id===row.staffId);
+            if(row.status==='open' && (v5IsAdmin(owner)||String(row.staffId||'').toUpperCase()==='ADMIN001')){
+              row.status='closed';
+              row.closedAt=new Date().toISOString();
+              row.closureReason='ADMIN_ACCOUNT_HAS_NO_SHIFT';
+              row.correctionStatus='NOT_APPLICABLE';
+              changed=true;
+            }
+          });
+          if(changed)saveData();
+        }
+        function v4RequireAdmin(){if(!v5IsAdmin()){alert('Administrator PIN access is required for this action.');return false;}return true;}
         async function v4Login(){
           if(!appData.staff.length){let name=prompt('First-time setup: Enter administrator name','Administrator');if(!name||!name.trim())throw new Error('Administrator setup cancelled.');let pin=prompt('Create administrator PIN (4–8 digits)');if(!/^\\d{4,8}$/.test(pin||''))throw new Error('A 4–8 digit administrator PIN is required. Reload to try again.');appData.staff.push({id:'ADMIN001',name:name.trim(),role:'admin',pinHash:await v4Hash(pin),active:true,createdAt:new Date().toISOString()});saveData();}
           for(let attempt=0;attempt<3;attempt++){
@@ -1483,9 +1502,13 @@
             if(found){
               activeStaff=found;sessionStorage.setItem('hrp_v4_staff',found.id);
               document.getElementById('active-staff-label').textContent=found.name+' · '+found.role.toUpperCase();
+              v5CloseLegacyAdminShifts();
               const openShift=appData.shiftSessions.find(x=>x.status==='open');
-              if(found.role==='admin'){
-                activeShift=openShift||null;
+              if(v5IsAdmin(found)){
+                v5CloseLegacyAdminShifts();
+                // Administrator sessions are independent of staff shifts.
+                // Admin can inspect and manage the Day Book at any time, but never starts or closes a shift.
+                activeShift=null;
                 window.v5ReadOnlyDueToOpenShift=false;
               } else if(openShift && openShift.staffId!==found.id) {
                 activeShift=null;window.v5ReadOnlyDueToOpenShift=true;
@@ -1527,7 +1550,7 @@
           return row;
         }
         window.v5ReadOnlyDueToOpenShift=false;
-        window.v5IsStaffBlocked=function(){return !!(activeStaff&&activeStaff.role!=='admin'&&window.v5ReadOnlyDueToOpenShift);};
+        window.v5IsStaffBlocked=function(){return !!(activeStaff&&!v5IsAdmin(activeStaff)&&window.v5ReadOnlyDueToOpenShift);};
         function v5UpdateShiftAccess(){
           const end=document.getElementById('btn-end-shift');
           const nav=document.getElementById('btn-tab-cash');
@@ -1535,10 +1558,10 @@
           const auditNav=document.getElementById('btn-tab-audit');
           // Cash Management is never a sidebar destination.
           if(nav){nav.style.display='none';nav.classList.remove('active');}
-          const isAdmin=activeStaff?.role==='admin';
+          const isAdmin=v5IsAdmin();
           if(staffNav)staffNav.style.display=isAdmin?'':'none';
           if(auditNav)auditNav.style.display=isAdmin?'':'none';
-          if(end){end.style.display=activeShift&&activeShift.status==='open'?'inline-block':'none';end.textContent=activeShift?.closingStarted?'Continue Shift Closing':'End Shift & Verify Cash';}
+          if(end){end.style.display=(!isAdmin&&activeShift&&activeShift.status==='open')?'inline-block':'none';end.textContent=activeShift?.closingStarted?'Continue Shift Closing':'End Shift & Verify Cash';}
           const dateInput=document.getElementById('work-date');
           if(dateInput)dateInput.disabled=!!(activeShift&&activeShift.status==='open'&&!isAdmin);
           if(window.v5IsStaffBlocked()){
@@ -1579,6 +1602,7 @@
           el.innerHTML=`<b>Shift closing correction pending – ${v4Esc(activeShift.staffName)}</b><p>Manual Day Book: ${money(activeShift.manualAmount)} · System Book: ${money(system)} · Difference: <b>${money(difference)}</b></p><p>Correct the Day Book entries if needed, then recheck. If no correction is required, record the remaining difference.</p><div class="shift-actions"><button class="btn-primary" onclick="window.v5RecheckShiftCash()">Recheck After Correction</button><button class="btn-expense" onclick="window.v5SkipShiftCorrection()">Skip &amp; Record Difference</button></div>`;
         }
         window.v5BeginShiftClosing=function(){
+          if(v5IsAdmin())return alert('Administrator does not have a shift-closing workflow.');
           if(window.v5IsStaffBlocked())return alert('Previous shift is still open. Only administrator can resolve it.');
           if(!activeShift||activeShift.status!=='open')return alert('No open shift is available.');
           activeShift.closingStarted=true;
@@ -1678,12 +1702,12 @@
         const originalCloseDay=window.closeTodayBook;
         window.closeTodayBook=function(){const date=v4CurrentDate();if(appData.closedDays[date]){if(!v4RequireAdmin())return;const reason=prompt('Reason for reopening the locked Day Book (mandatory):');if(!reason||!reason.trim())return alert('Reopening cancelled. A reason is mandatory.');appData.closedDays[date]=false;appData.dayReopenLog=appData.dayReopenLog||[];appData.dayReopenLog.push({date,reason:reason.trim(),staffId:activeStaff.id,staffName:activeStaff.name,timestamp:new Date().toISOString()});v4Audit('DAY_REOPENED',date,reason.trim());saveData();window.loadDayBook();alert('Day Book reopened.');}else{if(!confirm('Lock and close '+date+'? A backup file will be downloaded.'))return;appData.closedDays[date]=true;v4Audit('DAY_LOCKED',date,'Day Book locked by '+activeStaff.name);saveData();window.loadDayBook();window.exportBackup();alert('Day Book locked and backup downloaded.');}};
         const originalAddTransaction=window.addTransaction;
-        window.addTransaction=function(type){const date=v4CurrentDate();if(!activeShift||activeShift.status!=='open')return alert('Your shift is closed. Reload and log in to start a new shift.');if(activeShift.closingPending)return alert('Complete the pending shift correction before adding more entries.');if(appData.closedDays[date])return alert('This Day Book is locked.');const before=appData.transactions.length;originalAddTransaction(type);if(appData.transactions.length>before){const t=appData.transactions[appData.transactions.length-1];t.staffId=activeStaff.id;t.staffName=activeStaff.name;t.createdAt=new Date().toISOString();t.status='active';v4Audit('TRANSACTION_CREATED',t.id,`${type} ${t.desc}: ${money(t.amount)} (${t.mode})`);saveData();window.loadDayBook();}};
+        window.addTransaction=function(type){const date=v4CurrentDate();const isAdmin=v5IsAdmin();if(!isAdmin&&(!activeShift||activeShift.status!=='open'))return alert('Your shift is closed. Reload and log in to start a new shift.');if(!isAdmin&&activeShift?.closingPending)return alert('Complete the pending shift correction before adding more entries.');if(appData.closedDays[date])return alert('This Day Book is locked.');const before=appData.transactions.length;originalAddTransaction(type);if(appData.transactions.length>before){const t=appData.transactions[appData.transactions.length-1];t.staffId=activeStaff.id;t.staffName=activeStaff.name;t.createdAt=new Date().toISOString();t.status='active';v4Audit('TRANSACTION_CREATED',t.id,`${type} ${t.desc}: ${money(t.amount)} (${t.mode})`);saveData();window.loadDayBook();}};
         window.deleteTransaction=function(id){const t=appData.transactions.find(x=>x.id===id);if(!t)return;if(appData.closedDays[t.date])return alert('Locked day. Reopen it with administrator PIN first.');if(!confirm('Reverse this transaction? Original record will be retained for audit.'))return;const reason=prompt('Reason for reversal (mandatory):');if(!reason||!reason.trim())return alert('Reversal cancelled. A reason is mandatory.');t.status='reversed';t.reversedAt=new Date().toISOString();t.reversedBy=activeStaff.name;t.reversalReason=reason.trim();v4Audit('TRANSACTION_REVERSED',id,reason.trim());saveData();window.loadDayBook();window.renderUpiModule();window.renderReconciliation();};
         // Ensure legacy entries are treated as active and remain visible after migration.
         appData.transactions.forEach(t=>{if(!t.status)t.status='active';});
         const oldLoadDayBook=window.loadDayBook;
-        window.loadDayBook=function(){oldLoadDayBook();const date=v4CurrentDate();const locked=!!appData.closedDays[date];const shiftClosed=!activeShift||activeShift.status!=='open';document.querySelectorAll('.entry-forms input,.entry-forms select,.entry-forms button').forEach(el=>el.disabled=locked||shiftClosed);v5RenderShiftCorrectionBanner();};
+        window.loadDayBook=function(){oldLoadDayBook();const date=v4CurrentDate();const locked=!!appData.closedDays[date];const isAdmin=v5IsAdmin();const shiftClosed=!isAdmin&&(!activeShift||activeShift.status!=='open');document.querySelectorAll('.entry-forms input,.entry-forms select,.entry-forms button').forEach(el=>el.disabled=locked||shiftClosed);v5RenderShiftCorrectionBanner();};
         // Patch original totals and reports to ignore reversed records without deleting history.
         const oldCalculateClosing=calculateDateClosingCash;
         calculateDateClosingCash=function(date){return Number(appData.openingBalances[date]||0)+appData.transactions.filter(t=>t.date===date&&String(t.mode||'').toLowerCase()==='cash'&&t.status!=='reversed').reduce((s,t)=>s+(t.type==='income'?1:-1)*Number(t.amount||0),0);};
