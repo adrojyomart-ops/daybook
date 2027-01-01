@@ -192,6 +192,11 @@
         .btn-dark{background:#172338;color:#fff}
         .empty-state{text-align:center;color:#94a3b8;padding:28px!important}
         .section.active{animation:fadeIn .18s ease}
+        .shift-closing-panel{background:#fff;border:1px solid #e8edf4;border-top:3px solid #0f9f95;border-radius:13px;padding:20px;margin:0 0 18px;box-shadow:0 5px 18px rgba(20,35,60,.04)}
+        .shift-correction-banner{display:none;background:#fff8e8;border:1px solid #f1d18a;border-left:4px solid #d99a28;border-radius:10px;padding:14px 16px;margin:0 0 18px}
+        .shift-correction-banner.show{display:block}
+        .shift-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+        .shift-actions button{width:auto}
         @keyframes fadeIn{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:none}}
         @media(max-width:1100px){.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:900px){.sidebar{width:252px;min-width:252px}.main-content{padding:15px}.module-grid{grid-template-columns:1fr}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.page-heading{flex-direction:column}.field-grid{grid-template-columns:1fr}}
@@ -230,9 +235,9 @@
         <button class="nav-btn" id="btn-tab-settlements">▤ &nbsp; Bank Settlements</button>
         <button class="nav-btn" id="btn-tab-reconcile">⇄ &nbsp; Reconciliation</button>
         <button class="nav-btn" id="btn-tab-reports">▥ &nbsp; Reports & Export</button>
-        <button class="nav-btn" id="btn-tab-cash">₹ &nbsp; Cash Management</button>
-        <button class="nav-btn" id="btn-tab-staff">♙ &nbsp; Staff & PINs</button>
-        <button class="nav-btn" id="btn-tab-audit">◷ &nbsp; Audit Trail</button>
+        <button class="nav-btn" id="btn-tab-cash" style="display:none">₹ &nbsp; Cash Management</button>
+        <button class="nav-btn" id="btn-tab-staff" style="display:none">♙ &nbsp; Staff & PINs</button>
+        <button class="nav-btn" id="btn-tab-audit" style="display:none">◷ &nbsp; Audit Trail</button>
         <button class="nav-btn" id="btn-tab-settings">⚙ &nbsp; Master Settings</button>
         <div style="margin-top: auto; padding: 20px; font-size: 0.8em; color: #718093; text-align: center;">
             Data saves locally in browser.
@@ -248,7 +253,7 @@
                     <label>📅 Select Date:</label>
                     <input type="date" id="work-date">
                 </div>
-                <div><label>👤 Logged-in Staff</label><div id="active-staff-label" style="font-weight:700;padding:9px 0">Not logged in</div></div>
+                <div><label>👤 Logged-in Staff</label><div id="active-staff-label" style="font-weight:700;padding:9px 0">Not logged in</div><button id="btn-end-shift" type="button" style="display:none;background:#d99a28;color:#fff;margin-top:4px">End Shift &amp; Verify Cash</button></div>
                 <div>
                     <label>💰 Opening Cash Balance:</label>
                     <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -260,7 +265,7 @@
         </div>
 
         <div id="daybook" class="section active">
-            
+            <div id="shift-correction-banner" class="shift-correction-banner"></div>
             <div class="dashboard">
                 <div class="card">
                     <h3>Total Income (All Modes)</h3>
@@ -288,18 +293,26 @@
                     <div class="form-group"><label>Income Group</label><select id="inc-category"></select></div>
                     <div id="inc-room-fields" class="conditional-income-fields" style="display:none;">
                         <div class="form-group"><label>1. Guest Name</label><input type="text" id="inc-guest-name" placeholder="Enter guest name"></div>
-                        <div class="form-group"><label>2. Room No.</label><select id="inc-room-no">
+                        <div class="form-group"><label>2. Receipt Type</label><select id="inc-receipt-type">
+                            <option value="">Select Receipt Type</option><option>Advance Receipt</option><option>Advance for Future Booking</option><option>Settle Receipt</option>
+                        </select></div>
+                        <div class="form-group" id="inc-booking-ref-wrap" style="display:none"><label>Booking ID / Guest Reference</label><input type="text" id="inc-booking-ref" placeholder="Enter booking ID or guest reference"></div>
+                        <div class="form-group" id="inc-room-no-wrap"><label>3. Room No.</label><select id="inc-room-no">
                             <option value="">Select Room</option>
                             <option>001</option><option>002</option><option>003</option>
                             <option>101</option><option>102</option><option>103</option><option>104</option><option>105</option><option>106</option>
                             <option>201</option><option>202</option><option>203</option><option>204</option><option>205</option><option>206</option>
                             <option>301</option><option>302</option><option>303</option><option>304</option>
                         </select></div>
-                        <div class="form-group"><label>3. Receipt Type</label><select id="inc-receipt-type">
-                            <option value="">Select Receipt Type</option><option>Advance Receipt</option><option>Settle Receipt</option>
-                        </select></div>
                     </div>
                     <div id="inc-fnb-fields" class="conditional-income-fields" style="display:none;">
+                        <div class="form-group"><label>Order Source <span style="color:#dc5265">*</span></label><select id="inc-fnb-source" required>
+                            <option value="">Select Source</option><option value="Restaurant">Restaurant</option><option value="Room Post">Room Post</option>
+                        </select></div>
+                        <div class="form-group" id="inc-fnb-table-wrap" style="display:none;"><label>Restaurant Table No. <span style="color:#dc5265">*</span></label><input type="text" id="inc-fnb-table" placeholder="Enter table number (e.g. T1)"></div>
+                        <div class="form-group" id="inc-fnb-room-wrap" style="display:none;"><label>Room No. <span style="color:#dc5265">*</span></label><select id="inc-fnb-room"><option value="">Select Room</option>
+                            <option>001</option><option>002</option><option>003</option><option>101</option><option>102</option><option>103</option><option>104</option><option>105</option><option>106</option><option>201</option><option>202</option><option>203</option><option>204</option><option>205</option><option>206</option><option>301</option><option>302</option><option>303</option><option>304</option>
+                        </select></div>
                         <div class="form-group"><label>Item Name</label><select id="inc-item-name">
                             <option value="">Select Item</option>
                             <option>Mineral Water 1 Ltr</option><option>Tea</option><option>Coffee</option>
@@ -313,7 +326,7 @@
                     <div class="upi-fields" id="upi-entry-fields">
                         <strong id="electronic-payment-heading">UPI / Card Payment Details</strong>
                         <div class="field-grid" style="margin-top:10px">
-                            <div class="form-group"><label id="electronic-device-label">UPI Machine / QR Code Name</label><input type="text" id="upi-device-name" placeholder="e.g. PhonePe Front Desk QR"></div>
+                            <div class="form-group"><label id="electronic-device-label">UPI Machine / QR Code Name</label><select id="upi-device-name"><option value="">Select UPI Machine / Bank</option><option>PhonePe Machine</option><option>HDFC Bank</option><option>IDBI Bank (Manish Sir)</option></select></div>
                             <div class="form-group"><label>Machine / Terminal ID (optional)</label><input type="text" id="upi-device-id" placeholder="Machine ID / Terminal ID"></div>
                             <div class="form-group"><label>Transaction Number / UTR / RRN</label><input type="text" id="upi-transaction-number" placeholder="Enter transaction reference"></div>
                             <div class="form-group"><label>Payment Done / Received Confirmation?</label><select id="upi-payment-confirmation"><option value="Not Confirmed">Not Confirmed</option><option value="Confirmed">Confirmed</option></select></div>
@@ -539,6 +552,7 @@
 
         <div id="cash-module" class="section">
           <div class="page-heading"><div><div class="eyebrow">CASH CONTROL</div><h2>Cash Management</h2><p>Physical cash count, cashier handover and shortage / excess control.</p></div></div>
+          <div id="shift-closing-panel" class="shift-closing-panel"></div>
           <div class="module-grid">
             <div class="module-panel"><h3>Physical Cash Denomination</h3><p>Count the cash physically present at the desk for the selected Day Book date.</p>
               <div id="denomination-fields"></div><div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0"><b>Physical cash total</b><strong id="physical-cash-total">₹0.00</strong></div>
@@ -554,6 +568,8 @@
           </div>
           <div class="table-container"><h3>Cash Handover Register</h3><table><thead><tr><th>Date</th><th>From</th><th>To</th><th>Amount</th><th>Remarks</th><th>Recorded By</th></tr></thead><tbody id="handover-body"></tbody></table></div>
           <div class="table-container"><h3>Physical Cash Count History</h3><table><thead><tr><th>Date</th><th>Expected Cash</th><th>Physical Cash</th><th>Difference</th><th>Counted By</th><th>Remarks</th></tr></thead><tbody id="cash-count-body"></tbody></table></div>
+          <div class="table-container"><h3>Shift Closing Register</h3><table><thead><tr><th>Date</th><th>Staff</th><th>Shift Started</th><th>Shift Ended</th><th>System Book (₹)</th><th>Manual Book (₹)</th><th>Difference (₹)</th><th>Correction</th></tr></thead><tbody id="shift-closing-body"></tbody></table></div>
+          <div class="table-container"><h3>Cash Short / Excess Register</h3><table><thead><tr><th>Date</th><th>Staff</th><th>Shift ID</th><th>Type</th><th>Amount (₹)</th><th>Manual Book (₹)</th><th>System Book (₹)</th><th>Recorded At</th></tr></thead><tbody id="cash-discrepancy-body"></tbody></table></div>
         </div>
 
         <div id="staff-module" class="section">
@@ -648,6 +664,8 @@
         document.getElementById('btn-tab-settings').addEventListener('click', function() { switchTab('settings', this); });
 
         function switchTab(tabId, btnElement) {
+            if(window.v5IsStaffBlocked && window.v5IsStaffBlocked() && ['cash-module','staff-module','audit-module'].includes(tabId)) { alert('Read-only mode: administrator action required.'); return; }
+            if(activeStaff && activeStaff.role!=='admin' && ['staff-module','audit-module'].includes(tabId)) { alert('Administrator access required.'); return; }
             document.querySelectorAll('.section').forEach(sec => sec.classList.remove('active'));
             document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
             document.getElementById(tabId).classList.add('active');
@@ -671,6 +689,8 @@
         document.getElementById('btn-add-expense').addEventListener('click', function() { window.addTransaction('expense'); });
         document.getElementById('inc-mode').addEventListener('change', toggleUpiFields);
         document.getElementById('inc-category').addEventListener('change', updateIncomeFields);
+        document.getElementById('inc-receipt-type').addEventListener('change', function(){ if(window.updateRoomReceiptFields) window.updateRoomReceiptFields(); });
+        document.getElementById('inc-fnb-source').addEventListener('change', updateFnbSourceFields);
         document.getElementById('inc-item-name').addEventListener('change', function() {
             document.getElementById('inc-item-other-wrap').style.display = this.value === 'Other' ? 'block' : 'none';
         });
@@ -707,6 +727,27 @@
 
 
         // ==================== 3. CORE FUNCTIONS ====================
+        window.updateRoomReceiptFields = function() {
+            const type=document.getElementById('inc-receipt-type')?.value||'';
+            const future=type==='Advance for Future Booking';
+            const refWrap=document.getElementById('inc-booking-ref-wrap');
+            const roomWrap=document.getElementById('inc-room-no-wrap');
+            if(refWrap)refWrap.style.display=future?'block':'none';
+            if(roomWrap)roomWrap.style.display=future?'none':'block';
+            if(future)document.getElementById('inc-room-no').value='';
+            else document.getElementById('inc-booking-ref').value='';
+        };
+
+        function updateFnbSourceFields() {
+            const source=document.getElementById('inc-fnb-source')?.value||'';
+            const tableWrap=document.getElementById('inc-fnb-table-wrap');
+            const roomWrap=document.getElementById('inc-fnb-room-wrap');
+            if(tableWrap)tableWrap.style.display=source==='Restaurant'?'block':'none';
+            if(roomWrap)roomWrap.style.display=source==='Room Post'?'block':'none';
+            if(source!=='Restaurant')document.getElementById('inc-fnb-table').value='';
+            if(source!=='Room Post')document.getElementById('inc-fnb-room').value='';
+        }
+
         function updateIncomeFields() {
             const category = (document.getElementById('inc-category').value || '').trim().toLowerCase();
             const isRoomRent = category === 'room rent';
@@ -718,6 +759,8 @@
                 document.getElementById('inc-item-name').value = '';
                 document.getElementById('inc-item-other').value = '';
                 document.getElementById('inc-item-other-wrap').style.display = 'none';
+                document.getElementById('inc-fnb-source').value = '';
+                updateFnbSourceFields();
             }
         }
 
@@ -882,6 +925,7 @@
         };
 
         window.addTransaction = function(type) {
+            if (window.v5IsStaffBlocked && window.v5IsStaffBlocked()) { alert('Previous staff shift is still open. This account is in read-only mode. Please ask the administrator to close the previous shift.'); return; }
             const date = document.getElementById('work-date').value;
             const prefix = type === 'income' ? 'inc' : 'exp';
             const category = document.getElementById(`${prefix}-category`).value;
@@ -895,19 +939,35 @@
                     extra.guestName = document.getElementById('inc-guest-name').value.trim();
                     extra.roomNo = document.getElementById('inc-room-no').value;
                     extra.receiptType = document.getElementById('inc-receipt-type').value;
-                    if (!extra.guestName || !extra.roomNo || !extra.receiptType) {
-                        alert("Please enter guest name, select room number and receipt type.");
+                    extra.bookingReference = document.getElementById('inc-booking-ref').value.trim();
+                    if (!extra.guestName || !extra.receiptType) {
+                        alert("Please enter guest name and select receipt type.");
                         return;
                     }
-                    desc = `${extra.guestName} | Room ${extra.roomNo} | ${extra.receiptType}`;
+                    if (extra.receiptType === 'Advance for Future Booking') {
+                        if (!extra.bookingReference) { alert('Enter Booking ID / Guest Reference for a future booking advance.'); return; }
+                        desc = `${extra.guestName} | Future Booking ${extra.bookingReference} | Advance`;
+                    } else {
+                        if (!extra.roomNo) { alert('Select the assigned room number. For an unassigned future booking, select “Advance for Future Booking”.'); return; }
+                        desc = `${extra.guestName} | Room ${extra.roomNo} | ${extra.receiptType}`;
+                    }
                 } else if (normalizedCategory === 'food & beverage' || normalizedCategory === 'food and beverage') {
+                    extra.fnbSource = document.getElementById('inc-fnb-source').value;
+                    if (!extra.fnbSource) { alert('Please select Restaurant or Room Post before selecting the item.'); return; }
+                    if (extra.fnbSource === 'Restaurant') {
+                        extra.tableNo = document.getElementById('inc-fnb-table').value.trim();
+                        if (!extra.tableNo) { alert('Please enter the Restaurant Table No.'); return; }
+                    } else {
+                        extra.roomNo = document.getElementById('inc-fnb-room').value;
+                        if (!extra.roomNo) { alert('Please select the Room No. for Room Post.'); return; }
+                    }
                     extra.itemName = document.getElementById('inc-item-name').value;
                     if (extra.itemName === 'Other') extra.itemName = document.getElementById('inc-item-other').value.trim();
                     if (!extra.itemName) {
                         alert("Please select an item name.");
                         return;
                     }
-                    desc = extra.itemName;
+                    desc = extra.fnbSource === 'Restaurant' ? `Restaurant | Table ${extra.tableNo} | ${extra.itemName}` : `Room Post | Room ${extra.roomNo} | ${extra.itemName}`;
                 } else {
                     desc = document.getElementById('inc-desc').value.trim();
                     if (!desc) { alert("Please enter particulars."); return; }
@@ -939,6 +999,8 @@
                 document.getElementById('inc-guest-name').value = '';
                 document.getElementById('inc-room-no').value = '';
                 document.getElementById('inc-receipt-type').value = '';
+                document.getElementById('inc-booking-ref').value = '';
+                window.updateRoomReceiptFields();
                 document.getElementById('inc-item-name').value = '';
                 document.getElementById('inc-item-other').value = '';
                 document.getElementById('inc-item-other-wrap').style.display = 'none';
@@ -1187,7 +1249,10 @@
                     importedData.auditLogs = Array.isArray(importedData.auditLogs) ? importedData.auditLogs : [];
                     importedData.cashCounts = Array.isArray(importedData.cashCounts) ? importedData.cashCounts : [];
                     importedData.cashHandovers = Array.isArray(importedData.cashHandovers) ? importedData.cashHandovers : [];
-                    importedData.schemaVersion = Number(importedData.schemaVersion || 4);
+                    importedData.shiftSessions = Array.isArray(importedData.shiftSessions) ? importedData.shiftSessions : [];
+                    importedData.shiftClosings = Array.isArray(importedData.shiftClosings) ? importedData.shiftClosings : [];
+                    importedData.cashDiscrepancies = Array.isArray(importedData.cashDiscrepancies) ? importedData.cashDiscrepancies : [];
+                    importedData.schemaVersion = Math.max(Number(importedData.schemaVersion || 4), 5);
 
                     const incomeTotal = importedData.transactions.filter(t=>t.type==='income' && t.status!=='reversed').reduce((a,t)=>a+(Number(t.amount)||0),0);
                     const expenseTotal = importedData.transactions.filter(t=>t.type==='expense' && t.status!=='reversed').reduce((a,t)=>a+(Number(t.amount)||0),0);
@@ -1398,8 +1463,12 @@
         appData.auditLogs=Array.isArray(appData.auditLogs)?appData.auditLogs:[];
         appData.cashCounts=Array.isArray(appData.cashCounts)?appData.cashCounts:[];
         appData.cashHandovers=Array.isArray(appData.cashHandovers)?appData.cashHandovers:[];
-        appData.schemaVersion=4;
+        appData.shiftSessions=Array.isArray(appData.shiftSessions)?appData.shiftSessions:[];
+        appData.shiftClosings=Array.isArray(appData.shiftClosings)?appData.shiftClosings:[];
+        appData.cashDiscrepancies=Array.isArray(appData.cashDiscrepancies)?appData.cashDiscrepancies:[];
+        appData.schemaVersion=5;
         let activeStaff=null;
+        let activeShift=null;
         const denominations=[500,200,100,50,20,10,5,2,1];
         function v4LocalDate(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
         function v4Esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -1407,8 +1476,29 @@
         function v4Audit(action,ref,details){appData.auditLogs.push({id:'AUD-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),timestamp:new Date().toISOString(),staffId:activeStaff?.id||'SYSTEM',staffName:activeStaff?.name||'System',action,reference:String(ref??''),details:String(details??'')});saveData();}
         function v4RequireAdmin(){if(!activeStaff||activeStaff.role!=='admin'){alert('Administrator PIN access is required for this action.');return false;}return true;}
         async function v4Login(){
-          if(!appData.staff.length){let name=prompt('First-time setup: Enter administrator name','Administrator');if(!name||!name.trim())throw new Error('Administrator setup cancelled.');let pin=prompt('Create administrator PIN (4–8 digits)');if(!/^\d{4,8}$/.test(pin||''))throw new Error('A 4–8 digit administrator PIN is required. Reload to try again.');appData.staff.push({id:'ADMIN001',name:name.trim(),role:'admin',pinHash:await v4Hash(pin),active:true,createdAt:new Date().toISOString()});saveData();}
-          for(let attempt=0;attempt<3;attempt++){let pin=prompt('Hotel Ravi Palace Day Book v4\nEnter your staff PIN');if(pin===null)throw new Error('Login cancelled.');const hash=await v4Hash(pin);const found=appData.staff.find(s=>s.active!==false&&s.pinHash===hash);if(found){activeStaff=found;sessionStorage.setItem('hrp_v4_staff',found.id);document.getElementById('active-staff-label').textContent=found.name+' · '+found.role.toUpperCase();v4Audit('LOGIN','SESSION','Staff logged in');return; }alert('Incorrect PIN. Attempts remaining: '+(2-attempt));}
+          if(!appData.staff.length){let name=prompt('First-time setup: Enter administrator name','Administrator');if(!name||!name.trim())throw new Error('Administrator setup cancelled.');let pin=prompt('Create administrator PIN (4–8 digits)');if(!/^\\d{4,8}$/.test(pin||''))throw new Error('A 4–8 digit administrator PIN is required. Reload to try again.');appData.staff.push({id:'ADMIN001',name:name.trim(),role:'admin',pinHash:await v4Hash(pin),active:true,createdAt:new Date().toISOString()});saveData();}
+          for(let attempt=0;attempt<3;attempt++){
+            let pin=prompt('Hotel Ravi Palace Day Book v5\\nEnter your staff PIN');if(pin===null)throw new Error('Login cancelled.');
+            const hash=await v4Hash(pin);const found=appData.staff.find(s=>s.active!==false&&s.pinHash===hash);
+            if(found){
+              activeStaff=found;sessionStorage.setItem('hrp_v4_staff',found.id);
+              document.getElementById('active-staff-label').textContent=found.name+' · '+found.role.toUpperCase();
+              const openShift=appData.shiftSessions.find(x=>x.status==='open');
+              if(found.role==='admin'){
+                activeShift=openShift||null;
+                window.v5ReadOnlyDueToOpenShift=false;
+              } else if(openShift && openShift.staffId!==found.id) {
+                activeShift=null;window.v5ReadOnlyDueToOpenShift=true;
+                alert('Previous shift ('+openShift.staffName+') is still open. This login will be READ-ONLY until the administrator closes that shift.');
+              } else {
+                activeShift=v5StartOrResumeShift(found);window.v5ReadOnlyDueToOpenShift=false;
+              }
+              v5UpdateShiftAccess();
+              v4Audit('LOGIN','SESSION','Staff logged in'+(activeShift?'; shift '+activeShift.id:'; no new shift; read-only/admin session'));
+              return;
+            }
+            alert('Incorrect PIN. Attempts remaining: '+(2-attempt));
+          }
           throw new Error('Too many incorrect PIN attempts. Reload the page to try again.');
         }
         // Persistence is defined below and writes only to the Google Sheets database.
@@ -1421,7 +1511,140 @@
           ['handover-from','handover-to'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=staffOpts;});window.updateCashTotal();
           const date=v4CurrentDate();const rows=appData.cashHandovers.filter(x=>x.date===date);document.getElementById('handover-body').innerHTML=rows.length?rows.map(x=>`<tr><td>${v4Esc(x.date)}</td><td>${v4Esc(x.fromName)}</td><td>${v4Esc(x.toName)}</td><td>${money(x.amount)}</td><td>${v4Esc(x.note)}</td><td>${v4Esc(x.recordedBy)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No handovers for selected date.</td></tr>';
           const counts=appData.cashCounts.filter(x=>x.date===date);document.getElementById('cash-count-body').innerHTML=counts.length?counts.slice().reverse().map(x=>`<tr><td>${v4Esc(x.date)}</td><td>${money(x.expected)}</td><td>${money(x.physical)}</td><td style="font-weight:700;color:${x.difference<0?'#dc5265':x.difference>0?'#15966f':'#334155'}">${money(x.difference)}</td><td>${v4Esc(x.staffName)}</td><td>${v4Esc(x.note)}</td></tr>`).join(''):'<tr><td colspan="6" class="empty-state">No physical cash counts for selected date.</td></tr>';
+          v5RenderShiftClosing();
         }
+
+        // ==================== SHIFT-WISE CASH CLOSING ====================
+        // Shift records are part of appData and therefore persist to the Google Sheets master.
+        function v5StartOrResumeShift(staff){
+          const anyOpen=appData.shiftSessions.find(x=>x.status==='open');
+          if(anyOpen){
+            if(anyOpen.staffId===staff.id)return anyOpen;
+            return null;
+          }
+          const row={id:'SHIFT-'+Date.now()+'-'+Math.random().toString(36).slice(2,6).toUpperCase(),date:v4LocalDate(),staffId:staff.id,staffName:staff.name,startedAt:new Date().toISOString(),status:'open',closingStarted:false};
+          appData.shiftSessions.push(row);
+          return row;
+        }
+        window.v5ReadOnlyDueToOpenShift=false;
+        window.v5IsStaffBlocked=function(){return !!(activeStaff&&activeStaff.role!=='admin'&&window.v5ReadOnlyDueToOpenShift);};
+        function v5UpdateShiftAccess(){
+          const end=document.getElementById('btn-end-shift');
+          const nav=document.getElementById('btn-tab-cash');
+          const staffNav=document.getElementById('btn-tab-staff');
+          const auditNav=document.getElementById('btn-tab-audit');
+          // Cash Management is never a sidebar destination.
+          if(nav){nav.style.display='none';nav.classList.remove('active');}
+          const isAdmin=activeStaff?.role==='admin';
+          if(staffNav)staffNav.style.display=isAdmin?'':'none';
+          if(auditNav)auditNav.style.display=isAdmin?'':'none';
+          if(end){end.style.display=activeShift&&activeShift.status==='open'?'inline-block':'none';end.textContent=activeShift?.closingStarted?'Continue Shift Closing':'End Shift & Verify Cash';}
+          const dateInput=document.getElementById('work-date');
+          if(dateInput)dateInput.disabled=!!(activeShift&&activeShift.status==='open'&&!isAdmin);
+          if(window.v5IsStaffBlocked()){
+            document.querySelectorAll('.main-content input,.main-content select,.main-content textarea,.main-content button').forEach(el=>el.disabled=true);
+            document.querySelectorAll('.main-content button').forEach(el=>el.title='Read-only: previous shift is still open; administrator action required');
+          }
+          if(activeShift?.closingPending)v5RenderShiftCorrectionBanner();
+        }
+        function v5RenderShiftClosing(){
+          const panel=document.getElementById('shift-closing-panel');
+          if(!panel)return;
+          const closeBody=document.getElementById('shift-closing-body');
+          const discBody=document.getElementById('cash-discrepancy-body');
+          const rows=(appData.shiftClosings||[]).slice().reverse();
+          const discrepancies=(appData.cashDiscrepancies||[]).slice().reverse();
+          if(closeBody)closeBody.innerHTML=rows.length?rows.map(x=>`<tr><td>${v4Esc(x.date)}</td><td>${v4Esc(x.staffName)}</td><td>${v4Esc(new Date(x.startedAt).toLocaleString('en-IN'))}</td><td>${v4Esc(new Date(x.closedAt).toLocaleString('en-IN'))}</td><td>${money(x.systemAmount)}</td><td>${money(x.manualAmount)}</td><td style="font-weight:700;color:${x.difference<0?'#dc5265':x.difference>0?'#15966f':'#334155'}">${money(x.difference)}</td><td>${v4Esc(x.correctionStatus)}</td></tr>`).join(''):'<tr><td colspan="8" class="empty-state">No shift closings recorded.</td></tr>';
+          if(discBody)discBody.innerHTML=discrepancies.length?discrepancies.map(x=>`<tr><td>${v4Esc(x.date)}</td><td>${v4Esc(x.staffName)}</td><td>${v4Esc(x.shiftId)}</td><td><span class="pill ${x.type==='SHORT'?'pill-red':'pill-green'}">${x.type}</span></td><td>${money(x.amount)}</td><td>${money(x.manualAmount)}</td><td>${money(x.systemAmount)}</td><td>${v4Esc(new Date(x.recordedAt).toLocaleString('en-IN'))}</td></tr>`).join(''):'<tr><td colspan="8" class="empty-state">No cash short / excess records.</td></tr>';
+          if(!activeShift||activeShift.status!=='open'){
+            panel.innerHTML='<b>No active shift closing.</b><p class="upi-note">Staff can start cash verification using “End Shift & Verify Cash” in the top bar.</p>';
+            return;
+          }
+          const expected=v4CashExpected(activeShift.date);
+          panel.innerHTML=`<div class="page-heading" style="margin-bottom:12px"><div><div class="eyebrow">SHIFT VERIFICATION</div><h3 style="margin:0">Shift Closing – ${v4Esc(activeShift.staffName)}</h3><p>Compare the System Book cash balance with the expected closing balance in the manual Day Book.</p></div><span class="pill pill-blue">${v4Esc(activeShift.date)}</span></div>
+            <div class="field-grid">
+              <div class="form-group"><label>System Book Closing (₹)</label><input type="number" value="${expected.toFixed(2)}" disabled></div>
+              <div class="form-group"><label>Manual Day Book Expected Closing (₹)</label><input type="number" id="shift-manual-amount" min="0" step="0.01" placeholder="Enter manual Day Book closing amount" value="${activeShift.manualAmount!==undefined?Number(activeShift.manualAmount).toFixed(2):''}"></div>
+            </div>
+            ${activeShift.closingPending?'<p class="upi-note">A difference is awaiting correction or confirmation. Recheck after correcting the Day Book, or record the remaining difference.</p><div class="shift-actions"><button class="btn-primary" onclick="window.v5RecheckShiftCash()">Recheck After Correction</button><button class="btn-expense" onclick="window.v5SkipShiftCorrection()">Skip &amp; Record Short / Excess</button></div>':'<div class="shift-actions"><button class="btn-primary" onclick="window.v5SubmitShiftCash()">Compare &amp; Continue</button></div>'}
+            <p class="upi-note">Physical cash denomination and cash handover are separate records and are not changed by this comparison.</p>`;
+        }
+        function v5RenderShiftCorrectionBanner(){
+          const el=document.getElementById('shift-correction-banner');
+          if(!el)return;
+          if(!activeShift||activeShift.status!=='open'||!activeShift.closingPending){el.classList.remove('show');el.innerHTML='';return;}
+          const system=v4CashExpected(activeShift.date);
+          const difference=Number((Number(activeShift.manualAmount)-system).toFixed(2));
+          el.classList.add('show');
+          el.innerHTML=`<b>Shift closing correction pending – ${v4Esc(activeShift.staffName)}</b><p>Manual Day Book: ${money(activeShift.manualAmount)} · System Book: ${money(system)} · Difference: <b>${money(difference)}</b></p><p>Correct the Day Book entries if needed, then recheck. If no correction is required, record the remaining difference.</p><div class="shift-actions"><button class="btn-primary" onclick="window.v5RecheckShiftCash()">Recheck After Correction</button><button class="btn-expense" onclick="window.v5SkipShiftCorrection()">Skip &amp; Record Difference</button></div>`;
+        }
+        window.v5BeginShiftClosing=function(){
+          if(window.v5IsStaffBlocked())return alert('Previous shift is still open. Only administrator can resolve it.');
+          if(!activeShift||activeShift.status!=='open')return alert('No open shift is available.');
+          activeShift.closingStarted=true;
+          document.getElementById('work-date').value=activeShift.date;
+          saveData();v5UpdateShiftAccess();
+          const nav=document.getElementById('btn-tab-cash');
+          switchTab('cash-module',nav);v4RenderCash();
+        };
+        function v5FinalizeShiftClosing(correctionStatus){
+          if(!activeShift||activeShift.status!=='open')return;
+          const systemAmount=v4CashExpected(activeShift.date);
+          const manualAmount=Number(activeShift.manualAmount||0);
+          const difference=Number((manualAmount-systemAmount).toFixed(2));
+          const closedAt=new Date().toISOString();
+          const row={id:'SC-'+Date.now(),shiftId:activeShift.id,date:activeShift.date,staffId:activeShift.staffId,staffName:activeShift.staffName,startedAt:activeShift.startedAt,closedAt,systemAmount,manualAmount,difference,correctionStatus};
+          appData.shiftClosings.push(row);
+          if(Math.abs(difference)>=0.01){
+            appData.cashDiscrepancies.push({id:'CD-'+Date.now(),shiftId:activeShift.id,date:activeShift.date,staffId:activeShift.staffId,staffName:activeShift.staffName,type:difference<0?'SHORT':'EXCESS',amount:Math.abs(difference),difference,manualAmount,systemAmount,correctionStatus,recordedAt:closedAt});
+          }
+          const staffName=activeShift.staffName;
+          activeShift.status='closed';activeShift.closedAt=closedAt;activeShift.closingPending=false;activeShift.closingDifference=difference;activeShift.correctionStatus=correctionStatus;
+          v4Audit('SHIFT_CLOSED',activeShift.id,`Manual ${manualAmount}; system ${systemAmount}; difference ${difference}; ${correctionStatus}`);
+          activeShift=null;
+          v5UpdateShiftAccess();v5RenderShiftClosing();
+          switchTab('daybook',document.getElementById('btn-tab-daybook'));
+          window.loadDayBook();
+          document.querySelectorAll('.entry-forms input,.entry-forms select,.entry-forms button').forEach(el=>el.disabled=true);
+          alert('Shift closed for '+staffName+'. '+(Math.abs(difference)<0.01?'No cash difference.':(difference<0?'Cash SHORT: ':'Cash EXCESS: ')+money(Math.abs(difference)))+' Reload and log in again to start the next shift.');
+        }
+        window.v5SubmitShiftCash=function(){
+          if(!activeShift||activeShift.status!=='open')return alert('No open shift.');
+          const input=document.getElementById('shift-manual-amount');
+          const manual=Number(input?.value);
+          if(!input||input.value.trim()===''||!Number.isFinite(manual)||manual<0)return alert('Enter a valid manual Day Book closing amount.');
+          activeShift.manualAmount=Number(manual.toFixed(2));
+          activeShift.closingStarted=true;
+          const difference=Number((activeShift.manualAmount-v4CashExpected(activeShift.date)).toFixed(2));
+          activeShift.closingDifference=difference;
+          saveData();
+          if(Math.abs(difference)<0.01){v5FinalizeShiftClosing('NO_DIFFERENCE');return;}
+          activeShift.closingPending=true;saveData();v5RenderShiftClosing();v5RenderShiftCorrectionBanner();
+          if(confirm((difference<0?'CASH SHORT: ':'CASH EXCESS: ')+money(Math.abs(difference))+'.\n\nOK: Go to Day Book and correct entries.\nCancel: Skip correction and record this difference.')){
+            switchTab('daybook',document.getElementById('btn-tab-daybook'));v5RenderShiftCorrectionBanner();
+          }else v5FinalizeShiftClosing('CORRECTION_SKIPPED');
+        };
+        window.v5RecheckShiftCash=function(){
+          if(!activeShift||!activeShift.closingPending)return;
+          const input=document.getElementById('shift-manual-amount');
+          if(input&&input.value.trim()!==''){
+            const value=Number(input.value);
+            if(!Number.isFinite(value)||value<0)return alert('Enter a valid manual Day Book closing amount.');
+            activeShift.manualAmount=Number(value.toFixed(2));
+          }
+          const difference=Number((activeShift.manualAmount-v4CashExpected(activeShift.date)).toFixed(2));
+          activeShift.closingDifference=difference;saveData();
+          if(Math.abs(difference)<0.01){v5FinalizeShiftClosing('CORRECTED');return;}
+          if(confirm('Difference remains '+money(Math.abs(difference))+'.\n\nOK: Continue correcting Day Book entries.\nCancel: Record the remaining Short / Excess now.')){
+            switchTab('daybook',document.getElementById('btn-tab-daybook'));v5RenderShiftCorrectionBanner();
+          }else v5FinalizeShiftClosing('CORRECTION_ATTEMPTED_DIFFERENCE_REMAINING');
+        };
+        window.v5SkipShiftCorrection=function(){
+          if(!activeShift||!activeShift.closingPending)return;
+          if(confirm('Record '+(activeShift.closingDifference<0?'CASH SHORT':'CASH EXCESS')+' of '+money(Math.abs(activeShift.closingDifference))+' against '+activeShift.staffName+' and close this shift?'))v5FinalizeShiftClosing('CORRECTION_SKIPPED');
+        };
+        document.getElementById('btn-end-shift').addEventListener('click',window.v5BeginShiftClosing);
+
         window.updateCashTotal=function(){let total=0;denominations.forEach(d=>{const n=Math.max(0,Math.floor(Number(document.getElementById('denom-'+d)?.value)||0));const v=n*d;total+=v;const out=document.getElementById('denom-total-'+d);if(out)out.textContent=money(v);});const out=document.getElementById('physical-cash-total');if(out)out.textContent=money(total);};
         window.saveCashCount=function(){const date=v4CurrentDate();if(appData.closedDays[date])return alert('Selected day is locked. Reopen it first.');let physical=0;const breakdown={};denominations.forEach(d=>{const n=Math.max(0,Math.floor(Number(document.getElementById('denom-'+d).value)||0));breakdown[d]=n;physical+=d*n;});const expected=v4CashExpected(date);const row={id:Date.now(),date,expected,physical,difference:Number((physical-expected).toFixed(2)),breakdown,note:document.getElementById('cash-count-note').value.trim(),staffId:activeStaff.id,staffName:activeStaff.name,createdAt:new Date().toISOString()};appData.cashCounts.push(row);v4Audit('CASH_COUNT',row.id,`Expected ${expected}; physical ${physical}; difference ${row.difference}`);saveData();document.getElementById('cash-count-result').textContent=`Saved. Difference: ${money(row.difference)}`;v4RenderCash();};
         window.saveHandover=function(){const date=v4CurrentDate();if(appData.closedDays[date])return alert('Selected day is locked. Reopen it first.');const from=appData.staff.find(x=>x.id===document.getElementById('handover-from').value),to=appData.staff.find(x=>x.id===document.getElementById('handover-to').value),amount=Number(document.getElementById('handover-amount').value);if(!from||!to||from.id===to.id||!Number.isFinite(amount)||amount<=0)return alert('Select two different staff members and enter a valid amount.');const row={id:Date.now(),date,fromId:from.id,fromName:from.name,toId:to.id,toName:to.name,amount,note:document.getElementById('handover-note').value.trim(),recordedBy:activeStaff.name,createdAt:new Date().toISOString()};appData.cashHandovers.push(row);v4Audit('CASH_HANDOVER',row.id,`${from.name} to ${to.name}: ${money(amount)}`);saveData();document.getElementById('handover-amount').value='';document.getElementById('handover-note').value='';v4RenderCash();alert('Cash handover recorded.');};
@@ -1455,12 +1678,12 @@
         const originalCloseDay=window.closeTodayBook;
         window.closeTodayBook=function(){const date=v4CurrentDate();if(appData.closedDays[date]){if(!v4RequireAdmin())return;const reason=prompt('Reason for reopening the locked Day Book (mandatory):');if(!reason||!reason.trim())return alert('Reopening cancelled. A reason is mandatory.');appData.closedDays[date]=false;appData.dayReopenLog=appData.dayReopenLog||[];appData.dayReopenLog.push({date,reason:reason.trim(),staffId:activeStaff.id,staffName:activeStaff.name,timestamp:new Date().toISOString()});v4Audit('DAY_REOPENED',date,reason.trim());saveData();window.loadDayBook();alert('Day Book reopened.');}else{if(!confirm('Lock and close '+date+'? A backup file will be downloaded.'))return;appData.closedDays[date]=true;v4Audit('DAY_LOCKED',date,'Day Book locked by '+activeStaff.name);saveData();window.loadDayBook();window.exportBackup();alert('Day Book locked and backup downloaded.');}};
         const originalAddTransaction=window.addTransaction;
-        window.addTransaction=function(type){const date=v4CurrentDate();if(appData.closedDays[date])return alert('This Day Book is locked.');const before=appData.transactions.length;originalAddTransaction(type);if(appData.transactions.length>before){const t=appData.transactions[appData.transactions.length-1];t.staffId=activeStaff.id;t.staffName=activeStaff.name;t.createdAt=new Date().toISOString();t.status='active';v4Audit('TRANSACTION_CREATED',t.id,`${type} ${t.desc}: ${money(t.amount)} (${t.mode})`);saveData();window.loadDayBook();}};
+        window.addTransaction=function(type){const date=v4CurrentDate();if(!activeShift||activeShift.status!=='open')return alert('Your shift is closed. Reload and log in to start a new shift.');if(activeShift.closingPending)return alert('Complete the pending shift correction before adding more entries.');if(appData.closedDays[date])return alert('This Day Book is locked.');const before=appData.transactions.length;originalAddTransaction(type);if(appData.transactions.length>before){const t=appData.transactions[appData.transactions.length-1];t.staffId=activeStaff.id;t.staffName=activeStaff.name;t.createdAt=new Date().toISOString();t.status='active';v4Audit('TRANSACTION_CREATED',t.id,`${type} ${t.desc}: ${money(t.amount)} (${t.mode})`);saveData();window.loadDayBook();}};
         window.deleteTransaction=function(id){const t=appData.transactions.find(x=>x.id===id);if(!t)return;if(appData.closedDays[t.date])return alert('Locked day. Reopen it with administrator PIN first.');if(!confirm('Reverse this transaction? Original record will be retained for audit.'))return;const reason=prompt('Reason for reversal (mandatory):');if(!reason||!reason.trim())return alert('Reversal cancelled. A reason is mandatory.');t.status='reversed';t.reversedAt=new Date().toISOString();t.reversedBy=activeStaff.name;t.reversalReason=reason.trim();v4Audit('TRANSACTION_REVERSED',id,reason.trim());saveData();window.loadDayBook();window.renderUpiModule();window.renderReconciliation();};
         // Ensure legacy entries are treated as active and remain visible after migration.
         appData.transactions.forEach(t=>{if(!t.status)t.status='active';});
         const oldLoadDayBook=window.loadDayBook;
-        window.loadDayBook=function(){oldLoadDayBook();const date=v4CurrentDate();const locked=!!appData.closedDays[date];document.querySelectorAll('.entry-forms input,.entry-forms select,.entry-forms button').forEach(el=>el.disabled=locked);};
+        window.loadDayBook=function(){oldLoadDayBook();const date=v4CurrentDate();const locked=!!appData.closedDays[date];const shiftClosed=!activeShift||activeShift.status!=='open';document.querySelectorAll('.entry-forms input,.entry-forms select,.entry-forms button').forEach(el=>el.disabled=locked||shiftClosed);v5RenderShiftCorrectionBanner();};
         // Patch original totals and reports to ignore reversed records without deleting history.
         const oldCalculateClosing=calculateDateClosingCash;
         calculateDateClosingCash=function(date){return Number(appData.openingBalances[date]||0)+appData.transactions.filter(t=>t.date===date&&String(t.mode||'').toLowerCase()==='cash'&&t.status!=='reversed').reduce((s,t)=>s+(t.type==='income'?1:-1)*Number(t.amount||0),0);};
@@ -1477,7 +1700,7 @@
         if(v4UpdateSettlement)window.updateUpiSettlement=function(id){v4UpdateSettlement(id);v4Audit('UPI_SETTLEMENT_UPDATED',id,'Settlement details updated');};
         const v4ImportCSVFile=importCSVFile;
         importCSVFile=function(file,kind){if(appData.closedDays[v4CurrentDate()]){alert('Selected Day Book date is locked. Reopen it before importing payment data.');return;}v4ImportCSVFile(file,kind);v4Audit(kind==='machine'?'MACHINE_CSV_IMPORTED':'BANK_CSV_IMPORTED',file.name,'CSV import requested by '+activeStaff.name);};
-        document.getElementById('btn-tab-cash').addEventListener('click',function(){switchTab('cash-module',this);v4RenderCash();});
+        document.getElementById('btn-tab-cash').addEventListener('click',function(){if(!activeStaff||!activeShift||activeShift.status!=='open'||!activeShift.closingStarted){alert('Cash Management is available only after starting End Shift & Verify Cash.');return;}switchTab('cash-module',this);v4RenderCash();});
         document.getElementById('btn-tab-staff').addEventListener('click',function(){switchTab('staff-module',this);window.renderStaff();});
         document.getElementById('btn-tab-audit').addEventListener('click',function(){switchTab('audit-module',this);window.renderAudit();});
         // Attach staff identity to all future transaction entries; guard locked date at the event boundary.
@@ -1568,6 +1791,10 @@
           appData.auditLogs = Array.isArray(appData.auditLogs) ? appData.auditLogs : [];
           appData.cashCounts = Array.isArray(appData.cashCounts) ? appData.cashCounts : [];
           appData.cashHandovers = Array.isArray(appData.cashHandovers) ? appData.cashHandovers : [];
+          appData.shiftSessions = Array.isArray(appData.shiftSessions) ? appData.shiftSessions : [];
+          appData.shiftClosings = Array.isArray(appData.shiftClosings) ? appData.shiftClosings : [];
+          appData.cashDiscrepancies = Array.isArray(appData.cashDiscrepancies) ? appData.cashDiscrepancies : [];
+          appData.schemaVersion = Math.max(Number(appData.schemaVersion || 0), 5);
           v4CloudRevision = Number(remote.revision || 0);
           v4CloudReady = true;
           v4CloudConflict = false;
@@ -1700,6 +1927,7 @@
             const arrayKeys = [
               'transactions','machineTransactions','bankCredits','bulkSettlements',
               'reconciliationLinks','staff','auditLogs','cashCounts','cashHandovers',
+              'shiftSessions','shiftClosings','cashDiscrepancies',
               'incomeCategories','expenseCategories','paymentModes'
             ];
             arrayKeys.forEach(key => {
@@ -1772,9 +2000,11 @@
         }
         await v4CloudBootstrap();
         await v4Login();
+        document.getElementById('work-date').value = activeShift?.date || v4LocalDate();
+        v5UpdateShiftAccess();
         saveData();
         const today = new Date();
-        document.getElementById('work-date').valueAsDate = today;
+        document.getElementById('work-date').value = activeShift?.date || v4LocalDate();
         document.getElementById('report-from-date').valueAsDate = new Date(today.getFullYear(), today.getMonth(), 1);
         document.getElementById('report-to-date').valueAsDate = today;
         renderDropdowns();
