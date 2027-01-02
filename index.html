@@ -718,7 +718,11 @@
 
         function switchTab(tabId, btnElement) {
             if(window.v5IsStaffBlocked && window.v5IsStaffBlocked() && ['cash-module','staff-module','audit-module'].includes(tabId)) { alert('Read-only mode: administrator action required.'); return; }
-            if(activeStaff && !window.v5IsAdmin() && ['admin-dashboard','staff-module','audit-module','settings','cash-module'].includes(tabId)) { alert('Administrator access required.'); return; }
+            if(activeStaff && !window.v5IsAdmin() && ['admin-dashboard','staff-module','audit-module','settings'].includes(tabId)) { alert('Administrator access required.'); return; }
+            if(tabId==='cash-module' && activeStaff && !window.v5IsAdmin()){
+              const staffMayClose=!!(activeShift && activeShift.status==='open' && activeShift.closingStarted && !window.v5IsStaffBlocked() && !window.v5IsAccounts());
+              if(!staffMayClose){alert('Cash Management is available to staff only after starting their own shift closing.');return;}
+            }
             document.querySelectorAll('.section').forEach(sec => sec.classList.remove('active'));
             document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
             document.getElementById(tabId).classList.add('active');
